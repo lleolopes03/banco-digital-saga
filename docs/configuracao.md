@@ -29,6 +29,8 @@ conexão.
 | `KAFKA_LISTENER_CONCURRENCY` | `3` | Threads por `@KafkaListener`. Só ajuda se o tópico tiver partições suficientes. |
 | `app.kafka.partitions` | `3` | Partições dos tópicos da saga, criados na subida. |
 | `app.kafka.replicas` | `1` | Fator de replicação dos tópicos. `1` só serve para um broker único (desenvolvimento). |
+| `app.dlq.reprocess-interval` | `PT10M` | Intervalo entre reprocessamentos da DLQ. Se aumentar, aumente também a janela do alerta `MensagensNaDLQ`. |
+| `app.dlq.batch-size` | `50` | Máximo de mensagens da DLQ devolvidas por ciclo. |
 | `outbox.poll-interval` | `PT0.1S` | Intervalo do poller do Outbox quando a fila está vazia. |
 | `outbox.batch-size` | `100` | Eventos por lote do poller. |
 | `TRACING_SAMPLING_PROBABILITY` | `1.0` | Fração dos traces amostrados (`0.1` = 10%). No perfil `dev`; em produção o padrão do Spring é 10%. |

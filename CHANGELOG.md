@@ -5,7 +5,17 @@ Mudanças relevantes do projeto, agrupadas por data (ainda não há versões num
 
 ## 2026-12-14
 
+### Adicionado
+- Reprocessamento automático da DLQ a cada 10 minutos, nos quatro serviços.
+- Alertas do Prometheus para mensagens na DLQ e para consumer parado por falta do banco, e painel da DLQ no Grafana.
+
+**Antes do primeiro deploy com reprocessamento:** mensagens que já estão nas DLQs também serão reprocessadas. Uma reserva
+antiga, de saga que terminou por timeout antes da correção abaixo, prenderia saldo. Confira as DLQs e
+[descarte o que for antigo](docs/resiliencia.md#reprocessamento-automático).
+
 ### Corrigido
+- Uma queda de poucos segundos do banco mandava para a DLQ todas as mensagens recebidas no período. O consumer agora
+  espera o banco voltar.
 - **Dinheiro criado ou preso quando o `account-service` ficava fora por mais de 2 minutos.** A saga em timeout continuava
   no mesmo status, então o estorno e o crédito podiam acontecer os dois, o estorno era repetido a cada timeout, e uma
   reserva feita depois do timeout nunca era liberada. Agora a saga passa por `COMPENSATING`, e o `account-service` guarda

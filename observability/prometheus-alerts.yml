@@ -1,0 +1,22 @@
+groups:
+  - name: kafka-consumers
+    rules:
+      # O reprocessamento (a cada 10 min) devolve a mensagem ao topico; se ela falhar de novo, o contador sobe outra vez.
+      # A janela de 15 min cobre o intervalo: o alerta fica ativo enquanto a causa existir e se apaga sozinho depois.
+      - alert: MensagensNaDLQ
+        expr: sum by (job, topic) (increase(kafka_dlt_messages_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }}: mensagens de {{ $labels.topic }} falhando e indo para a DLQ"
+          description: "O motivo esta no log do servico e nos headers kafka_dlt-* em {{ $labels.topic }}-dlt."
+
+      # Com o banco fora do ar o consumer espera em vez de usar a DLQ, entao so este alerta mostra o problema.
+      - alert: ConsumerParadoPorInfraestrutura
+        expr: sum by (job, topic) (increase(kafka_consumer_infra_failures_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }}: consumo de {{ $labels.topic }} parado, banco indisponivel"
+          description: "As mensagens estao retidas no Kafka e serao processadas quando o banco voltar."

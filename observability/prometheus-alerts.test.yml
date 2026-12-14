@@ -1,0 +1,47 @@
+# docker run --rm -v "$PWD/observability:/o" --entrypoint promtool prom/prometheus:latest test rules /o/prometheus-alerts.test.yml
+rule_files:
+  - prometheus-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      # falha aos 5 min e de novo no reprocessamento seguinte; depois a causa e corrigida
+      - series: 'kafka_dlt_messages_total{job="account-service", topic="transfer.credit"}'
+        values: '0x4 1x9 2x60'
+      - series: 'kafka_dlt_messages_total{job="account-service", topic="transfer.debit"}'
+        values: '0x75'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MensagensNaDLQ
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: MensagensNaDLQ
+        exp_alerts: &dlq
+          - exp_labels: {severity: warning, job: account-service, topic: transfer.credit}
+            exp_annotations:
+              summary: "account-service: mensagens de transfer.credit falhando e indo para a DLQ"
+              description: "O motivo esta no log do servico e nos headers kafka_dlt-* em transfer.credit-dlt."
+      - eval_time: 20m
+        alertname: MensagensNaDLQ
+        exp_alerts: *dlq
+      - eval_time: 60m
+        alertname: MensagensNaDLQ
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'kafka_consumer_infra_failures_total{job="account-service", topic="transfer.credit"}'
+        values: '1+1x15 16x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ConsumerParadoPorInfraestrutura
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ConsumerParadoPorInfraestrutura
+        exp_alerts:
+          - exp_labels: {severity: critical, job: account-service, topic: transfer.credit}
+            exp_annotations:
+              summary: "account-service: consumo de transfer.credit parado, banco indisponivel"
+              description: "As mensagens estao retidas no Kafka e serao processadas quando o banco voltar."
+      - eval_time: 40m
+        alertname: ConsumerParadoPorInfraestrutura
+        exp_alerts: []

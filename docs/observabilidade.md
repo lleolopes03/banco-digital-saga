@@ -112,6 +112,10 @@ JWT nenhum ao fazer scrape):
 - `saga_step_duration_seconds{step="reserve"|"debit"|"credit"|"antifraud_check"|"compensate"|"orchestrate.*"}` —
   histograma (`publishPercentileHistogram()`, necessário pro `histogram_quantile` do dashboard
   funcionar), registrado dentro do mesmo `executarEtapa(...)` que abre o span.
+- `kafka_dlt_messages_total{topic}` — contador de mensagens enviadas para a DLQ.
+- `kafka_consumer_infra_failures_total{topic}` — contador de tentativas que falharam por banco indisponível.
+
+As duas últimas alimentam os alertas descritos em [Resiliência](resiliencia.md#alertas).
 
 ## Dashboard Grafana
 
@@ -126,6 +130,7 @@ sem nenhum passo manual de import). Painéis:
    `saga_step_duration_seconds`, uma linha por `step`, agregando dados de todos os serviços que
    emitem essa métrica (os três da saga, mais `notify` do notification-service) no mesmo gráfico.
 5. **Sagas por status ao longo do tempo** (barras empilhadas).
+6. **Mensagens enviadas para a DLQ**, por serviço e tópico.
 
 ## Teste automatizado: `TracingContextPropagationTest`
 

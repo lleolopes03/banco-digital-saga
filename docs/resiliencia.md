@@ -104,11 +104,40 @@ mesmo grupo de consumer usado em produção): publica um payload que falha na de
 toda tentativa e confirma que a mensagem aparece no tópico `-dlt` correspondente — prova de que o
 error handler está de fato ligado ao container dos listeners, não só declarado.
 
-**Evolução possível**: hoje as mensagens na DLQ ficam só armazenadas, visíveis e não
-perdidas, mas sem reprocessamento automático nem alerta. Um consumer dedicado lendo da DLT — para
-reprocessamento manual após corrigir a causa raiz, ou alimentando um contador Prometheus
-(`kafka_dlt_messages_total`) que dispara alerta no Grafana — é a evolução natural, aproveitando a
-stack de observabilidade que já existe.
+### Banco fora do ar não usa a DLQ
+
+Quando a falha é falta de conexão com o banco, a mensagem não tem defeito e as seguintes falhariam igual. O consumer
+então espera: repete a mesma mensagem com intervalo crescente (1 s até 30 s), sem limite de tentativas, e continua de
+onde parou quando o banco volta. Os eventos ficam retidos no Kafka, em ordem.
+
+### Reprocessamento automático
+
+A cada 10 minutos, o `DeadLetterReprocessScheduler` de cada serviço devolve ao tópico original até 50 mensagens da DLQ.
+A que falhar de novo volta para a DLQ e é tentada no ciclo seguinte. Na prática, corrigir a causa e fazer o deploy basta.
+
+- É seguro repetir: os consumers são idempotentes, e a saga e o `account-service` ignoram eventos atrasados.
+- O offset só avança depois que o Kafka confirma a republicação; um crash no meio repete a mensagem, não a perde.
+- `transfer.reserved` tem dois serviços consumidores e uma só DLQ: cada um devolve apenas as próprias falhas.
+- Não há endpoint HTTP para isso de propósito: o projeto não tem papel de administrador.
+
+Para **descartar** uma mensagem sem conserto (ex.: payload corrompido), avance o offset do grupo `<serviço>-dlt`. O
+comando descarta **tudo** o que está pendente naquela DLQ:
+
+```bash
+docker exec bank-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --group account-service-dlt --topic transfer.credit-dlt --reset-offsets --to-latest --execute
+```
+
+### Alertas
+
+As regras estão em `observability/prometheus-alerts.yml` e aparecem em http://localhost:9090/alerts:
+
+| Alerta | Significado |
+|---|---|
+| `MensagensNaDLQ` | Mensagens indo para a DLQ. Fica ativo enquanto a causa existir, porque cada reprocessamento falho conta de novo. |
+| `ConsumerParadoPorInfraestrutura` | Um consumer está há mais de 5 minutos esperando o banco voltar. |
+
+Não há Alertmanager no projeto: os alertas aparecem no Prometheus, mas **não avisam ninguém** por e-mail ou chat.
 
 ## Resiliência: timeout e compensação da saga
 
