@@ -221,6 +221,9 @@ jobs:
         working-directory: bank-frontend
         run: npx ng build --configuration production
 
+      - name: Docker image (nginx routing to the services)
+        run: bash bank-frontend/nginx-test/testar.sh
+
   # ---------------------------------------------------------------------------
   # Gate final: roda TODOS os testes acumulados do módulo e2e-tests — hoje isso
   # é TransferSagaHappyPathIT (Fatia 7, que desde a fatia de notificações também

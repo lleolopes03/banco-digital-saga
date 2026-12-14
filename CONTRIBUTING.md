@@ -38,7 +38,8 @@ done
 cd e2e-tests && mvn verify
 ```
 
-Frontend: `npm test` e `npm run lint` em `bank-frontend`.
+Frontend: `npm test` e `npm run lint` em `bank-frontend`. Se mexer no `nginx.conf` ou no `Dockerfile` dele, rode também
+`bash bank-frontend/nginx-test/testar.sh` (precisa do Docker).
 
 Algo falhando de um jeito estranho? Veja [Solução de problemas](docs/solucao-de-problemas.md).
 

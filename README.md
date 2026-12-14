@@ -168,6 +168,16 @@ npm run dev
 Abre em `http://localhost:4200`, com proxy para `account-service` e `transfer-service` (incluindo o WebSocket `/ws`), o
 que dispensa CORS.
 
+A imagem Docker também funciona sozinha: o nginx encaminha `/api` e `/ws` para os serviços. Com eles rodando na máquina:
+
+```bash
+docker build -t bank-frontend bank-frontend
+docker run --rm -p 8080:80 bank-frontend
+```
+
+Abre em `http://localhost:8080`. Em outros ambientes, informe os
+[endereços dos serviços](docs/configuracao.md#frontend-imagem-docker).
+
 | Rota | Autenticação | Descrição |
 |---|---|---|
 | `/login` | Não | Login; redireciona para `/dashboard` |
@@ -250,7 +260,7 @@ account-service/        Spring Boot: contas, saldo, extrato e autenticação
 transfer-service/       Spring Boot: orquestrador da saga e WebSocket/STOMP
 antifraud-service/      Spring Boot: regras de fraude (só Kafka)
 notification-service/   Spring Boot: notificações em MongoDB
-bank-frontend/          Angular (servido via nginx na imagem Docker)
+bank-frontend/          Angular (na imagem Docker, o nginx serve o app e encaminha /api e /ws)
 e2e-tests/              Gate ponta a ponta da saga (caminho feliz e compensações)
 load-tests/             Testes de carga e ferramentas de análise de latência
 observability/          Configuração do otel-collector, Prometheus e dashboard do Grafana

@@ -21,6 +21,18 @@ conexão.
 | `ACCOUNT_SERVICE_BASE_URL` | `http://localhost:8081` | transfer | Endereço do `account-service` para a pré-checagem síncrona de saldo. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318/v1/traces` | todos | Destino dos traces (otel-collector). |
 
+## Frontend (imagem Docker)
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `ACCOUNT_SERVICE_URL` | `http://host.docker.internal:8081` | Destino de `/api`. |
+| `TRANSFER_SERVICE_URL` | `http://host.docker.internal:8082` | Destino de `/api/transfers` e do WebSocket `/ws`. |
+| `NOTIFICATION_SERVICE_URL` | `http://host.docker.internal:8084` | Destino de `/api/notifications`. |
+
+Use a URL sem barra no final; `https://` também é aceito. O padrão depende do `host.docker.internal`, que o Docker Desktop
+resolve sozinho; no Linux, informe as três. O nginx repassa o IP do cliente em `X-Forwarded-For`, que o `account-service` só
+considera com `SERVER_FORWARD_HEADERS_STRATEGY=native` (ver [Segurança](seguranca.md)).
+
 ## Desempenho e escala
 
 | Variável / propriedade | Padrão | Descrição |

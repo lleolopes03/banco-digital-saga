@@ -14,6 +14,8 @@ antiga, de saga que terminou por timeout antes da correção abaixo, prenderia s
 [descarte o que for antigo](docs/resiliencia.md#reprocessamento-automático).
 
 ### Corrigido
+- A imagem Docker do frontend não encaminhava `/api` nem `/ws`, então nem o login funcionava fora do `ng serve`. **Em
+  produção, configure os [endereços dos serviços](docs/configuracao.md#frontend-imagem-docker).**
 - Uma queda de poucos segundos do banco mandava para a DLQ todas as mensagens recebidas no período. O consumer agora
   espera o banco voltar.
 - **Dinheiro criado ou preso quando o `account-service` ficava fora por mais de 2 minutos.** A saga em timeout continuava
