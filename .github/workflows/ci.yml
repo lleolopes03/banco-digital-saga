@@ -344,7 +344,7 @@ jobs:
     needs: docker-build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -359,7 +359,33 @@ jobs:
 
           npm install -g @railway/cli
 
-          for service in account-service transfer-service antifraud-service notification-service bank-frontend; do
+          # O transfer-service repete comandos de compensação, e só o account-service novo os trata com segurança.
+          # Por isso ele sobe primeiro, e nada mais é publicado se ele falhar.
+          echo "Deploying account-service to Railway..."
+          deployment_id=$(railway up --service account-service --detach --json --yes --path-as-root account-service \
+            | jq -r 'select(.deploymentId) | .deploymentId')
+          if [ -z "$deployment_id" ]; then
+            echo "::error::O Railway não devolveu o id do deploy do account-service."
+            exit 1
+          fi
+
+          status=""
+          for _ in $(seq 1 60); do
+            # Uma consulta que falha não encerra a espera: a próxima tenta de novo.
+            status=$(railway deployment list --service account-service --json \
+              | jq -r --arg id "$deployment_id" '.[] | select(.id == $id) | .status') || status=""
+            echo "account-service: ${status:-sem resposta}"
+            case "$status" in
+              SUCCESS|FAILED|CRASHED|REMOVED|SKIPPED) break ;;
+            esac
+            sleep 15
+          done
+          if [ "$status" != "SUCCESS" ]; then
+            echo "::error::Deploy do account-service não concluiu (${status:-sem resposta}); os outros serviços não foram publicados."
+            exit 1
+          fi
+
+          for service in transfer-service antifraud-service notification-service bank-frontend; do
             echo "Deploying $service to Railway..."
             railway up --service "$service" --detach --yes --path-as-root "$service"
           done
