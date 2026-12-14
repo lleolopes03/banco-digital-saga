@@ -45,7 +45,8 @@ flowchart LR
   no mesmo job — cada serviço usa `@Testcontainers` + `@ServiceConnection` (ver
   `AbstractIntegrationTest` de cada um) para subir sua infra real automaticamente (Postgres/
   Kafka/Redis nos três serviços da saga; Mongo/Kafka/Redis no notification-service), sem nenhuma
-  configuração extra no runner. `bank-frontend` roda Karma/Jasmine em `ChromeHeadless`.
+  configuração extra no runner. `bank-frontend` roda Karma/Jasmine em `ChromeHeadless` e testa
+  as rotas do nginx na imagem Docker (`bank-frontend/nginx-test/testar.sh`).
 - **Gate final da saga (`e2e-saga-tests`)**: instala os quatro serviços como jar no repositório
   Maven local do runner (`mvn install -DskipTests` — os testes de cada um já rodaram nos jobs
   acima) e roda `mvn verify` no módulo `e2e-tests`, que sobe os quatro `ApplicationContext`
