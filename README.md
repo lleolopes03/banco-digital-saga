@@ -214,7 +214,7 @@ O `antifraud-service` não tem API HTTP (participa da saga só por Kafka).
 | `GET /api/notifications/{accountId}` | 200 | JWT, dono da conta | Notificações da conta |
 
 `POST /api/transfers` aceita o header opcional `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma
-transferência. A chave vale por conta de origem. Há também o WebSocket STOMP `/ws` para acompanhar a saga em tempo real.
+transferência; com outro valor ou destino, responde `409`. A chave vale por conta de origem. Há também o WebSocket STOMP `/ws` para acompanhar a saga em tempo real.
 
 ### Formato de erro
 
@@ -230,7 +230,7 @@ Todos os erros, inclusive os de segurança e de limite de uso, têm o mesmo corp
 ```
 
 Códigos usados: `400` (dados inválidos), `401` (token ausente, inválido ou revogado), `403` (conta de outro usuário), `404`,
-`409` (CPF duplicado ou conflito de concorrência), `422` (saldo insuficiente na pré-checagem) e `429` (limite de
+`409` (CPF duplicado, conflito de concorrência ou `Idempotency-Key` reutilizada), `422` (saldo insuficiente na pré-checagem) e `429` (limite de
 transferências por conta; o header `Retry-After` informa quando tentar de novo).
 
 ### Como autenticar

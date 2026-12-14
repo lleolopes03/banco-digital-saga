@@ -75,12 +75,13 @@ class TransferControllerIT extends AbstractIntegrationTest {
         assertThat(response.getBody()).contains("valor");
     }
 
-    private ResponseEntity<TransferAcceptedResponse> transferir(UUID accountOrigemId, String idempotencyKey) {
+    private ResponseEntity<TransferAcceptedResponse> transferir(UUID accountOrigemId, UUID accountDestinoId,
+            String idempotencyKey) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Idempotency-Key", idempotencyKey);
         headers.setBearerAuth(TestJwtFactory.tokenPara(accountOrigemId));
         return restTemplate.postForEntity("/api/transfers", new HttpEntity<>(new CreateTransferRequest(accountOrigemId,
-                UUID.randomUUID(), new BigDecimal("10.00")), headers), TransferAcceptedResponse.class);
+                accountDestinoId, new BigDecimal("10.00")), headers), TransferAcceptedResponse.class);
     }
 
     /** Regressão: a chave valia para todos, e o segundo usuário recebia a transferência do primeiro sem criar a sua. */
@@ -88,8 +89,8 @@ class TransferControllerIT extends AbstractIntegrationTest {
     void mesmaIdempotencyKeyDeContasDiferentesDeveCriarTransferenciasDistintas() {
         String chave = "chave-comum-" + UUID.randomUUID();
 
-        ResponseEntity<TransferAcceptedResponse> deUm = transferir(UUID.randomUUID(), chave);
-        ResponseEntity<TransferAcceptedResponse> deOutro = transferir(UUID.randomUUID(), chave);
+        ResponseEntity<TransferAcceptedResponse> deUm = transferir(UUID.randomUUID(), UUID.randomUUID(), chave);
+        ResponseEntity<TransferAcceptedResponse> deOutro = transferir(UUID.randomUUID(), UUID.randomUUID(), chave);
 
         assertThat(deUm.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(deOutro.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
@@ -100,6 +101,7 @@ class TransferControllerIT extends AbstractIntegrationTest {
     @Test
     void pedidosSimultaneosComAMesmaIdempotencyKeyDevemReceberAMesmaTransferencia() throws Exception {
         UUID accountOrigemId = UUID.randomUUID();
+        UUID accountDestinoId = UUID.randomUUID();
         String chave = "chave-simultanea-" + UUID.randomUUID();
         int pedidos = 8;
         CyclicBarrier largada = new CyclicBarrier(pedidos);
@@ -109,7 +111,7 @@ class TransferControllerIT extends AbstractIntegrationTest {
             for (int i = 0; i < pedidos; i++) {
                 respostas.add(executor.submit(() -> {
                     largada.await();
-                    return transferir(accountOrigemId, chave);
+                    return transferir(accountOrigemId, accountDestinoId, chave);
                 }));
             }
         }
@@ -120,5 +122,14 @@ class TransferControllerIT extends AbstractIntegrationTest {
             transferencias.add(resposta.get().getBody().transferId());
         }
         assertThat(transferencias).hasSize(1);
+    }
+
+    @Test
+    void deveResponder409QuandoAChaveERepetidaComOutroDestino() {
+        UUID accountOrigemId = UUID.randomUUID();
+        String chave = "chave-reusada-" + UUID.randomUUID();
+
+        assertThat(transferir(accountOrigemId, UUID.randomUUID(), chave).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(transferir(accountOrigemId, UUID.randomUUID(), chave).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 }

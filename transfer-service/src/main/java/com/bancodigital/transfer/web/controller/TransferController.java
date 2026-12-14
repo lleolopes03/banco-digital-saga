@@ -56,6 +56,8 @@ public class TransferController {
                     + " autenticado. Há uma pré-checagem síncrona de saldo (best-effort).")
     @ApiResponse(responseCode = "202", description = "Pedido aceito; a saga continua em segundo plano.",
             content = @Content(schema = @Schema(implementation = TransferAcceptedResponse.class)))
+    @ApiResponse(responseCode = "409", description = "A Idempotency-Key já foi usada com outro valor ou destino.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "422", description = "Saldo insuficiente na pré-checagem síncrona.",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "429", description = "Limite de transferências por conta excedido na janela de tempo."
@@ -68,7 +70,8 @@ public class TransferController {
     public ResponseEntity<TransferAcceptedResponse> iniciarTransferencia(
             @Valid @RequestBody CreateTransferRequest request,
             @Parameter(description = "Chave de idempotência (opcional): repetir o pedido com a mesma chave devolve a"
-                    + " mesma transferência, sem criar outra. Vale por conta de origem.", example = "2f6c1c0a-7b1e-4d0c-9a52-3c5e6f7a8b9c")
+                    + " mesma transferência, sem criar outra. Vale por conta de origem."
+                    + " Com outro valor ou destino, responde 409.", example = "2f6c1c0a-7b1e-4d0c-9a52-3c5e6f7a8b9c")
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         if (!principal.accountId().equals(request.accountOrigemId())) {

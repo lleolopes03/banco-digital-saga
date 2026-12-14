@@ -17,6 +17,8 @@ frontend, só participa da saga via Kafka.
   bloquear o login de outra pessoa. **Atrás de um proxy** (Railway, nginx), configure
   `SERVER_FORWARD_HEADERS_STRATEGY=native` no `account-service`: sem isso todos aparecem com o IP do proxy, e errar a
   senha de alguém bloqueia também o dono. O limite não detém um ataque distribuído por muitos IPs.
+- **E-mail inexistente** recebe a mesma resposta de senha errada, e o servidor confere um hash fictício para levar o mesmo
+  tempo. Assim o login não revela quais e-mails estão cadastrados.
 - **`POST /api/auth/logout`**: extrai o `jti` e a expiração do token recebido e grava
   `jwt:blacklist:<jti>` no Redis com TTL igual ao tempo de validade **restante** do token — a
   entrada some sozinha do Redis exatamente quando o token expiraria de qualquer forma.

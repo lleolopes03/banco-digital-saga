@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bancodigital.transfer.domain.IdempotencyKeyReusedException;
 import com.bancodigital.transfer.domain.InsufficientBalanceException;
 import com.bancodigital.transfer.domain.OutboxEvent;
 import com.bancodigital.transfer.domain.SagaInstance;
@@ -110,8 +111,8 @@ class TransferInitiationServiceTest {
         when(sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(sagaExistente.getAccountOrigemId(),
                 "chave-123")).thenReturn(Optional.of(sagaExistente));
 
-        UUID transferId = initiation.iniciarTransferencia(sagaExistente.getAccountOrigemId(), UUID.randomUUID(),
-                new BigDecimal("300.00"), "chave-123");
+        UUID transferId = initiation.iniciarTransferencia(sagaExistente.getAccountOrigemId(),
+                sagaExistente.getAccountDestinoId(), new BigDecimal("300"), "chave-123");
 
         assertThat(transferId).isEqualTo(sagaExistente.getId());
         verify(sagaInstanceRepository, never()).saveAndFlush(any());
@@ -132,5 +133,21 @@ class TransferInitiationServiceTest {
         assertThat(sagaCaptor.getValue().getId()).isEqualTo(transferId);
         assertThat(sagaCaptor.getValue().getIdempotencyKey()).isEqualTo("chave-nova");
         verify(outboxEventRepository).save(any());
+    }
+
+    @Test
+    void deveRecusarIdempotencyKeyRepetidaComOutroValorOuDestino() {
+        SagaInstance existente = SagaInstance.iniciar(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("300.00"));
+        UUID origem = existente.getAccountOrigemId();
+        when(sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(origem, "chave-123"))
+                .thenReturn(Optional.of(existente));
+
+        assertThatThrownBy(() -> initiation.iniciarTransferencia(origem, existente.getAccountDestinoId(),
+                new BigDecimal("300.01"), "chave-123")).isInstanceOf(IdempotencyKeyReusedException.class);
+        assertThatThrownBy(() -> initiation.iniciarTransferencia(origem, UUID.randomUUID(),
+                new BigDecimal("300.00"), "chave-123")).isInstanceOf(IdempotencyKeyReusedException.class);
+
+        verify(sagaInstanceRepository, never()).saveAndFlush(any());
     }
 }

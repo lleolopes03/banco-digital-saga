@@ -25,7 +25,7 @@ class OpenApiContractTest extends AbstractIntegrationTest {
     }
 
     private static final Map<String, Esperado> CONTRATO = Map.ofEntries(
-            Map.entry("POST /api/transfers", new Esperado("202", Set.of("400", "401", "403", "422", "429"), false)),
+            Map.entry("POST /api/transfers", new Esperado("202", Set.of("400", "401", "403", "409", "422", "429"), false)),
             Map.entry("GET /api/transfers/{id}", new Esperado("200", Set.of("401", "403", "404"), false)));
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
