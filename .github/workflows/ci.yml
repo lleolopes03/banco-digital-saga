@@ -13,6 +13,12 @@ env:
   # barra de progresso de download.
   MAVEN_ARGS: '-ntp -Daether.connector.http.retryHandler.count=5 -Dmaven.wagon.http.retryHandler.count=5'
 
+# "shell: bash" explicito liga o pipefail. Sem ele, "mvnw verify | tee mvn.log" devolve o resultado do tee e o job
+# passa mesmo com testes falhando.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # ---------------------------------------------------------------------------
   # Lint / format — falha aqui não impede os outros jobs de rodar (fail-fast
