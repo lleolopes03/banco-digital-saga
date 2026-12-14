@@ -22,6 +22,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final TokenBlacklistService tokenBlacklistService;
     private final LoginAttemptLimiter loginAttemptLimiter;
+    // O BCrypt domina o tempo do login: sem conferir um hash também quando o e-mail não existe, a resposta mais rápida
+    // revelaria quais e-mails estão cadastrados.
+    private final String hashParaEmailInexistente;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                         TokenBlacklistService tokenBlacklistService, LoginAttemptLimiter loginAttemptLimiter) {
@@ -30,13 +33,17 @@ public class AuthService {
         this.jwtService = jwtService;
         this.tokenBlacklistService = tokenBlacklistService;
         this.loginAttemptLimiter = loginAttemptLimiter;
+        this.hashParaEmailInexistente = passwordEncoder.encode("senha-que-nao-pertence-a-ninguem");
     }
 
     public LoginResponse login(LoginRequest request, String ip) {
         loginAttemptLimiter.registrarTentativa(request.email(), ip);
-        User user = userRepository.findByEmail(request.email())
-                .filter(candidate -> passwordEncoder.matches(request.senha(), candidate.getPasswordHash()))
-                .orElseThrow(InvalidCredentialsException::new);
+        User user = userRepository.findByEmail(request.email()).orElse(null);
+        boolean senhaConfere = passwordEncoder.matches(request.senha(),
+                user == null ? hashParaEmailInexistente : user.getPasswordHash());
+        if (user == null || !senhaConfere) {
+            throw new InvalidCredentialsException();
+        }
         loginAttemptLimiter.zerar(request.email(), ip);
 
         String token = jwtService.gerarToken(user.getId(), user.getAccountId());

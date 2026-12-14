@@ -1,5 +1,6 @@
 package com.bancodigital.transfer.application;
 
+import com.bancodigital.transfer.domain.IdempotencyKeyReusedException;
 import com.bancodigital.transfer.domain.InsufficientBalanceException;
 import com.bancodigital.transfer.domain.SagaInstance;
 import com.bancodigital.transfer.infrastructure.client.AccountServiceClient;
@@ -38,7 +39,7 @@ public class TransferInitiationService {
     public UUID iniciarTransferencia(UUID accountOrigemId, UUID accountDestinoId, BigDecimal valor,
                                       String idempotencyKey) {
         String chave = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey;
-        Optional<UUID> existente = buscarPorChave(accountOrigemId, chave);
+        Optional<UUID> existente = buscarPorChave(accountOrigemId, accountDestinoId, valor, chave);
         if (existente.isPresent()) {
             return existente.get();
         }
@@ -55,17 +56,25 @@ public class TransferInitiationService {
         } catch (DataIntegrityViolationException ex) {
             // Corrida entre dois pedidos com a mesma chave: devolve a saga que venceu. A busca precisa ficar fora da
             // transação acima, que o Postgres aborta na violação do índice único.
-            return buscarPorChave(accountOrigemId, chave).orElseThrow(() -> ex);
+            return buscarPorChave(accountOrigemId, accountDestinoId, valor, chave).orElseThrow(() -> ex);
         }
     }
 
-    /** A chave vale por conta de origem: cada cliente escolhe as suas, e elas podem coincidir. */
-    private Optional<UUID> buscarPorChave(UUID accountOrigemId, String chave) {
+    /**
+     * A chave vale por conta de origem: cada cliente escolhe as suas, e elas podem coincidir. Repetida com outro valor ou
+     * destino é um erro do cliente: devolver a transferência antiga o faria crer que a nova foi feita.
+     */
+    private Optional<UUID> buscarPorChave(UUID accountOrigemId, UUID accountDestinoId, BigDecimal valor, String chave) {
         if (chave == null) {
             return Optional.empty();
         }
         return sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(accountOrigemId, chave)
-                .map(SagaInstance::getId);
+                .map(saga -> {
+                    if (!saga.ehDoMesmoPedido(accountDestinoId, valor)) {
+                        throw new IdempotencyKeyReusedException();
+                    }
+                    return saga.getId();
+                });
     }
 
     /*

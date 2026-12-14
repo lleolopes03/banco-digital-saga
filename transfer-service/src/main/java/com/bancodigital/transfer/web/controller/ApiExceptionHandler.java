@@ -1,5 +1,6 @@
 package com.bancodigital.transfer.web.controller;
 
+import com.bancodigital.transfer.domain.IdempotencyKeyReusedException;
 import com.bancodigital.transfer.domain.InsufficientBalanceException;
 import com.bancodigital.transfer.domain.SagaInstanceNotFoundException;
 import com.bancodigital.transfer.web.dto.ErrorResponse;
@@ -22,6 +23,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InsufficientBalanceException.class)
     public ResponseEntity<ErrorResponse> handleInsufficientBalance(InsufficientBalanceException ex) {
         return resposta(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ErrorResponse> handleIdempotencyKeyReused(IdempotencyKeyReusedException ex) {
+        return resposta(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

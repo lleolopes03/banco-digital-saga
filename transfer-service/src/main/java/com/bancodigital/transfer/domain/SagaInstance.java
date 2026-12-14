@@ -103,6 +103,11 @@ public class SagaInstance {
         return accountOrigemId.equals(accountId) || accountDestinoId.equals(accountId);
     }
 
+    /** Compara o valor sem a escala: 10 e 10.00 são o mesmo pedido. */
+    public boolean ehDoMesmoPedido(UUID accountDestinoId, BigDecimal valor) {
+        return this.accountDestinoId.equals(accountDestinoId) && this.valor.compareTo(valor) == 0;
+    }
+
     public UUID getId() {
         return id;
     }

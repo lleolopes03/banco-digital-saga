@@ -35,6 +35,9 @@ antiga, de saga que terminou por timeout antes da correção abaixo, prenderia s
   própria não era criada. Agora vale por conta de origem.
 - Pedidos simultâneos com a mesma `Idempotency-Key` (ex.: duplo clique) recebiam `500`; agora todos recebem a mesma
   transferência.
+- `Idempotency-Key` repetida com outro valor ou destino devolvia a transferência antiga, como se a nova tivesse sido feita.
+  **Comportamento da API:** agora responde `409`.
+- O login respondia bem mais rápido quando o e-mail não existia, o que revelava quais estavam cadastrados.
 - `GET /api/transfers/{id}` devolvia qualquer transferência a qualquer usuário autenticado; agora responde `403` a quem
   não é a conta de origem nem a de destino.
 - Login sem limite de tentativas, o que permitia adivinhar senhas. Depois de 5 erros para o mesmo e-mail e IP em 15
