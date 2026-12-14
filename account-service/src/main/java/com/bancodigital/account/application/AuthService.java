@@ -4,6 +4,7 @@ import com.bancodigital.account.domain.InvalidCredentialsException;
 import com.bancodigital.account.domain.User;
 import com.bancodigital.account.infrastructure.persistence.UserRepository;
 import com.bancodigital.account.infrastructure.security.JwtService;
+import com.bancodigital.account.infrastructure.security.LoginAttemptLimiter;
 import com.bancodigital.account.infrastructure.security.TokenBlacklistService;
 import com.bancodigital.account.web.dto.LoginRequest;
 import com.bancodigital.account.web.dto.LoginResponse;
@@ -20,19 +21,23 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-                        TokenBlacklistService tokenBlacklistService) {
+                        TokenBlacklistService tokenBlacklistService, LoginAttemptLimiter loginAttemptLimiter) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.loginAttemptLimiter = loginAttemptLimiter;
     }
 
-    public LoginResponse login(LoginRequest request) {
+    public LoginResponse login(LoginRequest request, String ip) {
+        loginAttemptLimiter.registrarTentativa(request.email(), ip);
         User user = userRepository.findByEmail(request.email())
                 .filter(candidate -> passwordEncoder.matches(request.senha(), candidate.getPasswordHash()))
                 .orElseThrow(InvalidCredentialsException::new);
+        loginAttemptLimiter.zerar(request.email(), ip);
 
         String token = jwtService.gerarToken(user.getId(), user.getAccountId());
         return new LoginResponse(token, user.getAccountId(), jwtService.expiration().toSeconds());

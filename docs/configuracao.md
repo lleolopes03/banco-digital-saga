@@ -35,6 +35,14 @@ conexão.
 | `outbox.batch-size` | `100` | Eventos por lote do poller. |
 | `TRACING_SAMPLING_PROBABILITY` | `1.0` | Fração dos traces amostrados (`0.1` = 10%). No perfil `dev`; em produção o padrão do Spring é 10%. |
 
+## Login (account-service)
+
+| Variável / propriedade | Padrão | Descrição |
+|---|---|---|
+| `rate-limit.login.max-attempts` | `5` | Senhas erradas por e-mail e IP na janela. Acima disso, `429` com `Retry-After`. |
+| `rate-limit.login.window` | `15m` | Janela do limite de login. |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | não definida | Use `native` atrás de um proxy, para o limite enxergar o IP real. Ver [Segurança](seguranca.md). |
+
 ## Retenção de dados
 
 | Propriedade | Padrão | Descrição |
@@ -48,7 +56,7 @@ conexão.
 
 | Propriedade | Padrão | Descrição |
 |---|---|---|
-| `rate-limit.transfer.max-requests` | `10` | Transferências por conta de origem na janela. Acima disso, `429` com `Retry-After`. |
+| `rate-limit.transfer.max-requests` | `10` | Pedidos por conta do usuário autenticado na janela, aceitos ou não. Acima disso, `429` com `Retry-After`. |
 | `rate-limit.transfer.window` | `60s` | Janela do rate limit. |
 | `account-service.connect-timeout` / `read-timeout` | `2s` / `3s` | Timeouts da chamada síncrona de saldo. |
 | `resilience4j.circuitbreaker.instances.accountService.*` | janela 10, mínimo 10 chamadas, 50% de falha, 10 s aberto, 3 chamadas em meia-abertura | Circuit breaker da pré-checagem de saldo. |

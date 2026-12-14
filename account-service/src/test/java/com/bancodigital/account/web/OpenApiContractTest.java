@@ -25,7 +25,7 @@ class OpenApiContractTest extends AbstractIntegrationTest {
     }
 
     private static final Map<String, Esperado> CONTRATO = Map.ofEntries(
-            Map.entry("POST /api/auth/login", new Esperado("200", Set.of("400", "401"), true)),
+            Map.entry("POST /api/auth/login", new Esperado("200", Set.of("400", "401", "429"), true)),
             Map.entry("POST /api/auth/logout", new Esperado("204", Set.of("401"), false)),
             Map.entry("POST /api/accounts", new Esperado("201", Set.of("400", "401", "409"), false)),
             Map.entry("GET /api/accounts/{id}", new Esperado("200", Set.of("401", "403", "404"), false)),

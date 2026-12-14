@@ -37,6 +37,11 @@ antiga, de saga que terminou por timeout antes da correção abaixo, prenderia s
   transferência.
 - `GET /api/transfers/{id}` devolvia qualquer transferência a qualquer usuário autenticado; agora responde `403` a quem
   não é a conta de origem nem a de destino.
+- Login sem limite de tentativas, o que permitia adivinhar senhas. Depois de 5 erros para o mesmo e-mail e IP em 15
+  minutos, responde `429`. **Atrás de um proxy**, configure `SERVER_FORWARD_HEADERS_STRATEGY=native`
+  ([detalhes](docs/seguranca.md)).
+- O limite de transferências era contado pela conta informada no corpo, então qualquer usuário esgotava o de outra conta.
+  Agora conta pela conta do token.
 - `DebitConfirmationRequestedIdempotencyIT` passava sem que nenhum débito acontecesse.
 
 ### Alterado

@@ -75,4 +75,25 @@ class RateLimitFilterTest extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
     }
+
+    /** Regressão: o limite era contado pela conta do corpo, então qualquer usuário bloqueava a conta de outro. */
+    @Test
+    @Order(3)
+    void pedidosDeOutroUsuarioNaoConsomemOLimiteDaConta() {
+        UUID vitima = UUID.randomUUID();
+        UUID atacante = UUID.randomUUID();
+        CreateTransferRequest emNomeDaVitima = new CreateTransferRequest(vitima, UUID.randomUUID(), new BigDecimal("10.00"));
+
+        for (int i = 0; i < 10; i++) {
+            assertThat(postar(emNomeDaVitima, atacante).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+
+        assertThat(postar(emNomeDaVitima, atacante).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(postar(emNomeDaVitima, vitima).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    private ResponseEntity<String> postar(CreateTransferRequest request, UUID accountIdDoToken) {
+        return restTemplate.exchange("/api/transfers", HttpMethod.POST, autenticado(request, accountIdDoToken),
+                String.class);
+    }
 }

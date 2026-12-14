@@ -49,3 +49,8 @@ management:
       show-details: when-authorized
       probes:
         enabled: true
+
+rate-limit:
+  login:
+    max-attempts: 5
+    window: 15m

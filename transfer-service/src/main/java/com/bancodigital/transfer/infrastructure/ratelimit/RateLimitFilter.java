@@ -1,6 +1,6 @@
 package com.bancodigital.transfer.infrastructure.ratelimit;
 
-import com.bancodigital.transfer.web.dto.CreateTransferRequest;
+import com.bancodigital.transfer.infrastructure.security.AuthenticatedUser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -20,6 +20,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,6 +30,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * do antifraud-service. Janela fixa por chave (INCR + EXPIRE no Redis): simples e O(1). INCR e EXPIRE não
  * são atômicos, então um crash logo após o primeiro INCR deixaria a chave sem TTL: risco aceito para não
  * depender de Redisson.
+ *
+ * A conta vem do token, não do corpo: o corpo é livre, e contar por ele deixaria qualquer usuário esgotar o limite de
+ * outra conta. Roda depois da cadeia do Spring Security, que já recusou quem não está autenticado.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -57,25 +62,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        CachedBodyHttpServletRequest cachedRequest = new CachedBodyHttpServletRequest(request);
-
-        UUID accountOrigemId = extrairAccountOrigemId(cachedRequest);
-        if (accountOrigemId == null) {
-            // Corpo ausente/malformado ou sem accountOrigemId: não há o que limitar por conta
-            // aqui, a validação normal do controller (@Valid) trata isso como 400 adiante.
-            filterChain.doFilter(cachedRequest, response);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser usuario
+                && excedeuLimite(usuario.accountId(), response)) {
             return;
         }
 
-        if (excedeuLimite(accountOrigemId, response)) {
-            return;
-        }
-
-        filterChain.doFilter(cachedRequest, response);
+        filterChain.doFilter(request, response);
     }
 
-    private boolean excedeuLimite(UUID accountOrigemId, HttpServletResponse response) throws IOException {
-        String chave = RATE_LIMIT_KEY_PREFIX + accountOrigemId;
+    private boolean excedeuLimite(UUID accountId, HttpServletResponse response) throws IOException {
+        String chave = RATE_LIMIT_KEY_PREFIX + accountId;
         Long contagem = redisTemplate.opsForValue().increment(chave);
         if (contagem != null && contagem == 1L) {
             redisTemplate.expire(chave, janela);
@@ -87,7 +84,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         long retryAfterSegundos = ttlRestanteEmSegundos(chave);
         log.warn("Rate limit excedido para conta {}: {} requisições na janela de {}s (limite: {})",
-                accountOrigemId, contagem, janela.toSeconds(), maxRequisicoes);
+                accountId, contagem, janela.toSeconds(), maxRequisicoes);
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSegundos));
@@ -109,14 +106,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
         body.put("message", "Limite de " + maxRequisicoes + " transferências por conta a cada "
                 + janela.toSeconds() + "s excedido. Tente novamente em " + retryAfterSegundos + "s.");
         return body;
-    }
-
-    private UUID extrairAccountOrigemId(CachedBodyHttpServletRequest request) {
-        try {
-            CreateTransferRequest body = OBJECT_MAPPER.readValue(request.getInputStream(), CreateTransferRequest.class);
-            return body != null ? body.accountOrigemId() : null;
-        } catch (IOException ex) {
-            return null;
-        }
     }
 }

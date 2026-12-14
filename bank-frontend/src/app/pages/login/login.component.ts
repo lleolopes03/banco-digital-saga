@@ -50,9 +50,13 @@ export class LoginComponent {
       },
       error: (error: HttpErrorResponse) => {
         this.isSubmitting = false;
-        this.errorMessage = error.status === 401 || error.status === 400
-          ? 'E-mail ou senha inválidos.'
-          : 'Não foi possível conectar. Tente novamente em instantes.';
+        if (error.status === 401 || error.status === 400) {
+          this.errorMessage = 'E-mail ou senha inválidos.';
+        } else if (error.status === 429) {
+          this.errorMessage = 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.';
+        } else {
+          this.errorMessage = 'Não foi possível conectar. Tente novamente em instantes.';
+        }
       }
     });
   }
