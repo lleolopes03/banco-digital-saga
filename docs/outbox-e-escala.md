@@ -22,7 +22,8 @@ nenhum erro nem saga pendente. A tabela completa, a decomposição do tempo e um
 causa ainda não foi identificada estão em [`load-tests/README.md`](../load-tests/README.md).
 
 O comportamento é *at-least-once* (um crash entre o envio e o commit reenvia o evento); os
-consumers já são idempotentes (Redis + `processed_events`). `OutboxClaimConcurrencyIT`
+consumers já são idempotentes: `processed_events` é gravado na mesma transação do efeito, e o Redis só evita a
+ida ao banco em repetições. `OutboxClaimConcurrencyIT`
 (nos três serviços) prova a exclusão mútua entre duas transações concorrentes e a ordem por
 agregado, inclusive depois de uma falha simulada.
 

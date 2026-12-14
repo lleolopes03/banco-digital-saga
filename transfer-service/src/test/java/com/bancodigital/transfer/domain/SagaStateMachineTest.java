@@ -70,7 +70,14 @@ class SagaStateMachineTest {
                 // fluxo feliz normalmente atravessa antes de uma rejeição/falha explícita.
                 Arguments.of(SagaStatus.STARTED, SagaEvent.FALHAR, SagaStatus.FAILED),
                 Arguments.of(SagaStatus.ANTIFRAUD_PENDING, SagaEvent.FALHAR, SagaStatus.FAILED),
-                Arguments.of(SagaStatus.ANTIFRAUD_APPROVED, SagaEvent.FALHAR, SagaStatus.FAILED)
+                Arguments.of(SagaStatus.ANTIFRAUD_APPROVED, SagaEvent.FALHAR, SagaStatus.FAILED),
+                Arguments.of(SagaStatus.STARTED, SagaEvent.COMPENSAR_RESERVA, SagaStatus.COMPENSATING),
+                Arguments.of(SagaStatus.RESERVED, SagaEvent.COMPENSAR_RESERVA, SagaStatus.COMPENSATING),
+                Arguments.of(SagaStatus.ANTIFRAUD_PENDING, SagaEvent.COMPENSAR_RESERVA, SagaStatus.COMPENSATING),
+                Arguments.of(SagaStatus.ANTIFRAUD_APPROVED, SagaEvent.COMPENSAR_RESERVA, SagaStatus.COMPENSATING),
+                Arguments.of(SagaStatus.DEBITED, SagaEvent.COMPENSAR_DEBITO, SagaStatus.COMPENSATING),
+                Arguments.of(SagaStatus.COMPENSATING, SagaEvent.FALHAR, SagaStatus.FAILED),
+                Arguments.of(SagaStatus.COMPENSATING, SagaEvent.CREDITAR, SagaStatus.CREDITED)
         );
     }
 
@@ -102,6 +109,10 @@ class SagaStateMachineTest {
         }
         stateMachine.transicionar(saga, SagaEvent.DEBITAR);
         if (estadoAtual == SagaStatus.DEBITED) {
+            return saga;
+        }
+        if (estadoAtual == SagaStatus.COMPENSATING) {
+            stateMachine.transicionar(saga, SagaEvent.COMPENSAR_DEBITO);
             return saga;
         }
         stateMachine.transicionar(saga, SagaEvent.CREDITAR);

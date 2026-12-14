@@ -5,6 +5,11 @@ spring:
     hikari:
       # mais de uma thread de consumer por listener + requisições HTTP disputam conexões
       maximum-pool-size: ${DB_POOL_SIZE:20}
+  data:
+    redis:
+      # o padrao (60s) seguraria cada evento e requisicao por minutos com o Redis fora do ar
+      timeout: 2s
+      connect-timeout: 2s
   jpa:
     open-in-view: false
   flyway:

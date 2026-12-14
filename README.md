@@ -122,8 +122,9 @@ repassa ao Jaeger) e expõem métricas em `/actuator/prometheus`.
 2. **Checagem antifraude**: o `antifraud-service` avalia a transferência a partir do evento de reserva.
 3. **Confirmação de débito**: se aprovada, o `transfer-service` confirma o débito na conta de origem.
 4. **Crédito no destinatário**: o `account-service` credita a conta de destino.
-5. **Compensação**: se a reserva, o antifraude ou o crédito falharem, o `transfer-service` dispara a transação
-   compensatória que devolve o valor à conta de origem. O `notification-service` informa o resultado (sucesso ou
+5. **Compensação**: se a reserva, o antifraude ou o crédito falharem, ou se a saga travar por mais de 2 minutos, o
+   `transfer-service` dispara a transação compensatória que devolve o valor à conta de origem
+   ([detalhes](docs/resiliencia.md#resiliência-timeout-e-compensação-da-saga)). O `notification-service` informa o resultado (sucesso ou
    estorno).
 
 **Falha rápida na reserva:** quando o saldo é insuficiente, o `account-service` publica `TransferReservationFailed`; o

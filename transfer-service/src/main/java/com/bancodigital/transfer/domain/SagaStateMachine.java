@@ -16,16 +16,24 @@ public class SagaStateMachine {
     private static final Map<SagaStatus, Set<SagaStatus>> TRANSICOES_VALIDAS = new EnumMap<>(SagaStatus.class);
 
     static {
-        // FAILED também é alcançável de estados intermediários: o SagaTimeoutScheduler pode falhar uma saga
-        // travada em qualquer um deles.
-        TRANSICOES_VALIDAS.put(SagaStatus.STARTED, EnumSet.of(SagaStatus.RESERVED, SagaStatus.FAILED));
-        TRANSICOES_VALIDAS.put(SagaStatus.RESERVED, EnumSet.of(SagaStatus.ANTIFRAUD_PENDING, SagaStatus.FAILED));
+        // COMPENSATING é alcançável de qualquer estado em que o dinheiro possa estar em trânsito: o
+        // SagaTimeoutScheduler pode desistir de uma saga travada em qualquer um deles. FAILED direto de um estado
+        // intermediário cobre as compensações que já estavam em andamento antes de COMPENSATING existir.
+        TRANSICOES_VALIDAS.put(SagaStatus.STARTED,
+                EnumSet.of(SagaStatus.RESERVED, SagaStatus.COMPENSATING, SagaStatus.FAILED));
+        TRANSICOES_VALIDAS.put(SagaStatus.RESERVED,
+                EnumSet.of(SagaStatus.ANTIFRAUD_PENDING, SagaStatus.COMPENSATING, SagaStatus.FAILED));
         TRANSICOES_VALIDAS.put(SagaStatus.ANTIFRAUD_PENDING,
-                EnumSet.of(SagaStatus.ANTIFRAUD_APPROVED, SagaStatus.ANTIFRAUD_REJECTED, SagaStatus.FAILED));
-        TRANSICOES_VALIDAS.put(SagaStatus.ANTIFRAUD_APPROVED, EnumSet.of(SagaStatus.DEBITED, SagaStatus.FAILED));
+                EnumSet.of(SagaStatus.ANTIFRAUD_APPROVED, SagaStatus.ANTIFRAUD_REJECTED, SagaStatus.COMPENSATING,
+                        SagaStatus.FAILED));
+        TRANSICOES_VALIDAS.put(SagaStatus.ANTIFRAUD_APPROVED,
+                EnumSet.of(SagaStatus.DEBITED, SagaStatus.COMPENSATING, SagaStatus.FAILED));
         TRANSICOES_VALIDAS.put(SagaStatus.ANTIFRAUD_REJECTED, EnumSet.of(SagaStatus.FAILED));
-        TRANSICOES_VALIDAS.put(SagaStatus.DEBITED, EnumSet.of(SagaStatus.CREDITED, SagaStatus.FAILED));
+        TRANSICOES_VALIDAS.put(SagaStatus.DEBITED,
+                EnumSet.of(SagaStatus.CREDITED, SagaStatus.COMPENSATING, SagaStatus.FAILED));
         TRANSICOES_VALIDAS.put(SagaStatus.CREDITED, EnumSet.of(SagaStatus.COMPLETED, SagaStatus.FAILED));
+        // CREDITED: o crédito pode ter vencido a corrida com a compensação, e então a transferência aconteceu.
+        TRANSICOES_VALIDAS.put(SagaStatus.COMPENSATING, EnumSet.of(SagaStatus.CREDITED, SagaStatus.FAILED));
         TRANSICOES_VALIDAS.put(SagaStatus.COMPLETED, EnumSet.noneOf(SagaStatus.class));
         TRANSICOES_VALIDAS.put(SagaStatus.FAILED, EnumSet.noneOf(SagaStatus.class));
     }

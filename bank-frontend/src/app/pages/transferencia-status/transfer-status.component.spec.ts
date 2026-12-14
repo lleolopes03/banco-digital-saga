@@ -89,9 +89,19 @@ describe('TransferStatusComponent', () => {
     setup();
 
     updates$.next({ transferId: 'transfer-1', status: 'DEBITED', failureReason: null, updatedAt: 't' });
-    updates$.next({ transferId: 'transfer-1', status: 'DEBITED', failureReason: 'CONTA_DESTINO_BLOQUEADA', updatedAt: 't' });
+    updates$.next({ transferId: 'transfer-1', status: 'COMPENSATING', failureReason: 'CONTA_DESTINO_BLOCKED', updatedAt: 't' });
 
     expect(component.steps.map(s => s.state)).toEqual(['done', 'done', 'done', 'error', 'pending']);
+  });
+
+  it('clears the error when the credit wins the race against the compensation', () => {
+    setup();
+
+    updates$.next({ transferId: 'transfer-1', status: 'DEBITED', failureReason: null, updatedAt: 't' });
+    updates$.next({ transferId: 'transfer-1', status: 'COMPENSATING', failureReason: 'SAGA_TIMEOUT', updatedAt: 't' });
+    updates$.next({ transferId: 'transfer-1', status: 'COMPLETED', failureReason: null, updatedAt: 't' });
+
+    expect(component.steps.every(step => step.state === 'done')).toBeTrue();
   });
 
   it('falls back to polling GET /api/transfers/{id} when the WebSocket errors out', () => {

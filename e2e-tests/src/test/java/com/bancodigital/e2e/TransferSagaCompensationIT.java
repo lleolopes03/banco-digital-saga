@@ -2,8 +2,10 @@ package com.bancodigital.e2e;
 
 import com.bancodigital.account.AccountApplication;
 import com.bancodigital.account.domain.Account;
+import com.bancodigital.account.domain.TransferOperation;
 import com.bancodigital.account.domain.User;
 import com.bancodigital.account.infrastructure.persistence.AccountRepository;
+import com.bancodigital.account.infrastructure.persistence.TransferOperationRepository;
 import com.bancodigital.account.infrastructure.persistence.UserRepository;
 import com.bancodigital.account.web.dto.AccountResponse;
 import com.bancodigital.account.web.dto.BalanceResponse;
@@ -215,8 +217,8 @@ class TransferSagaCompensationIT {
         // Trava a saga manualmente em RESERVED: reserva o saldo na origem e persiste a saga
         // nesse estado via transições reais da própria state machine (sem passar pelo fluxo
         // Kafka), simulando um evento TransferReserved que nunca chegou ao antifraud-service.
-        reservarSaldoDiretamente(contaOrigemId, valor);
         UUID transferId = criarSagaTravadaEmReserved(contaOrigemId, contaDestinoId, valor);
+        reservarSaldoDiretamente(transferId, contaOrigemId, valor);
         backdateUpdatedAt(transferId);
 
         transferContext.getBean(SagaTimeoutScheduler.class).detectarECompensarSagasTravadas();
@@ -261,11 +263,12 @@ class TransferSagaCompensationIT {
         accountRepository.saveAndFlush(conta);
     }
 
-    private void reservarSaldoDiretamente(UUID contaId, BigDecimal valor) {
+    private void reservarSaldoDiretamente(UUID transferId, UUID contaId, BigDecimal valor) {
         AccountRepository accountRepository = accountContext.getBean(AccountRepository.class);
         Account conta = accountRepository.findById(contaId).orElseThrow();
         conta.reservar(valor);
         accountRepository.saveAndFlush(conta);
+        accountContext.getBean(TransferOperationRepository.class).saveAndFlush(TransferOperation.reservada(transferId));
     }
 
     private UUID criarSagaTravadaEmReserved(UUID contaOrigemId, UUID contaDestinoId, BigDecimal valor) {

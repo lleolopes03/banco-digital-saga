@@ -26,7 +26,7 @@ STARTED
    │  RESERVAR_SALDO
    ▼
 RESERVED ────────────────────┐
-   │  SOLICITAR_ANTIFRAUDE    │ FALHAR (compensação, fatia futura)
+   │  SOLICITAR_ANTIFRAUDE    │ COMPENSAR_*, depois FALHAR
    ▼                          │
 ANTIFRAUD_PENDING             │
    │              │           │
@@ -51,19 +51,20 @@ Resumo textual das transições válidas (estado atual → estados seguintes pos
 
 | Estado atual        | Estados seguintes válidos            |
 |----------------------|---------------------------------------|
-| `STARTED`            | `RESERVED`                            |
-| `RESERVED`           | `ANTIFRAUD_PENDING`, `FAILED`         |
-| `ANTIFRAUD_PENDING`  | `ANTIFRAUD_APPROVED`, `ANTIFRAUD_REJECTED` |
-| `ANTIFRAUD_APPROVED` | `DEBITED`                              |
+| `STARTED`            | `RESERVED`, `COMPENSATING`, `FAILED`  |
+| `RESERVED`           | `ANTIFRAUD_PENDING`, `COMPENSATING`, `FAILED` |
+| `ANTIFRAUD_PENDING`  | `ANTIFRAUD_APPROVED`, `ANTIFRAUD_REJECTED`, `COMPENSATING`, `FAILED` |
+| `ANTIFRAUD_APPROVED` | `DEBITED`, `COMPENSATING`, `FAILED`    |
 | `ANTIFRAUD_REJECTED` | `FAILED`                               |
-| `DEBITED`            | `CREDITED`, `FAILED`                  |
+| `DEBITED`            | `CREDITED`, `COMPENSATING`, `FAILED`  |
+| `COMPENSATING`       | `FAILED`, `CREDITED`                  |
 | `CREDITED`           | `COMPLETED`, `FAILED`                 |
 | `COMPLETED`          | *(estado terminal)*                   |
 | `FAILED`             | *(estado terminal)*                   |
 
-`RESERVED`, `DEBITED` e `CREDITED` podem ir para `FAILED` via compensação — o disparo real dessa
-compensação (estornar saldo reservado/debitado) é implementado em uma fatia futura; aqui só a
-transição de estado já está modelada e testada.
+`COMPENSATING` significa que o cancelamento foi pedido ao `account-service` e ainda não foi confirmado. Ela termina em
+`FAILED`, ou em `CREDITED` → `COMPLETED` se o crédito já tinha acontecido. Ver
+[Resiliência](../docs/resiliencia.md#resiliência-timeout-e-compensação-da-saga).
 
 ## Estrutura de pacotes
 

@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -45,6 +46,10 @@ public class SagaInstance {
     @Column(name = "idempotency_key")
     private String idempotencyKey;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     protected SagaInstance() {
     }
 
@@ -80,6 +85,16 @@ public class SagaInstance {
 
     public void registrarMotivoFalha(String motivo) {
         this.failureReason = motivo;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A compensação foi pedida, mas o crédito já tinha acontecido: a transferência não falhou. */
+    public void descartarMotivoFalha() {
+        this.failureReason = null;
+    }
+
+    /** Reinicia a contagem do timeout sem mudar de estado. */
+    public void registrarNovaTentativa() {
         this.updatedAt = Instant.now();
     }
 

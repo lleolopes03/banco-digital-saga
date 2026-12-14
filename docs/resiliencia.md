@@ -109,3 +109,26 @@ perdidas, mas sem reprocessamento automático nem alerta. Um consumer dedicado l
 reprocessamento manual após corrigir a causa raiz, ou alimentando um contador Prometheus
 (`kafka_dlt_messages_total`) que dispara alerta no Grafana — é a evolução natural, aproveitando a
 stack de observabilidade que já existe.
+
+## Resiliência: timeout e compensação da saga
+
+O `SagaTimeoutScheduler` procura, a cada 30 s, sagas não terminais paradas há mais de 2 minutos. Nesse momento o
+orquestrador **não sabe** até onde as contas chegaram: os comandos pendentes podem estar na fila do Kafka e ser
+processados depois, e tópicos diferentes não têm ordem entre si. Por isso a decisão final é do `account-service`:
+
+1. A saga vai para `COMPENSATING`, que ignora os eventos do fluxo normal, e publica o comando de compensação.
+2. O `account-service` consulta `transfer_operations`, uma linha por transferência com lock otimista, alterada na mesma
+   transação do saldo:
+
+| Situação da transferência | Efeito da compensação | Resposta |
+|---|---|---|
+| Não existe (nada reservado ainda) | Marca como `CANCELLED`; um pedido de reserva atrasado é ignorado | `ReservationReleased` |
+| `RESERVED` | Libera a reserva | `ReservationReleased` |
+| `DEBITED` | Devolve o valor; um crédito atrasado é ignorado | `DebitReversed` |
+| `CANCELLED` | Nenhum (comando repetido) | `ReservationReleased` |
+| `CREDITED` | Nenhum: o destinatário já recebeu | `CreditConfirmed` |
+
+3. A saga termina em `FAILED`, ou em `COMPLETED` se o crédito tinha vencido a corrida. Sem resposta, o comando é repetido
+   a cada timeout, o que é seguro porque ele só tem efeito uma vez.
+
+`TransferOperationIT` põe crédito e estorno para disputar a mesma transferência contra um Postgres real.

@@ -1,6 +1,7 @@
 package com.bancodigital.transfer.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bancodigital.transfer.AbstractIntegrationTest;
 import com.bancodigital.transfer.domain.SagaEvent;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 class SagaInstanceRepositoryIT extends AbstractIntegrationTest {
 
@@ -51,5 +53,24 @@ class SagaInstanceRepositoryIT extends AbstractIntegrationTest {
 
         assertThat(resultado).extracting(SagaInstance::getId).contains(falha.getId());
         assertThat(resultado).extracting(SagaInstance::getId).doesNotContain(emAndamento.getId());
+    }
+
+    /** Um evento Kafka e o SagaTimeoutScheduler leram a mesma saga: quem grava depois não pode apagar o primeiro. */
+    @Test
+    void deveRecusarEscritaSobreVersaoAntigaDaSaga() {
+        UUID id = UUID.randomUUID();
+        sagaInstanceRepository.saveAndFlush(SagaInstance.iniciar(id, UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("50.00")));
+        SagaInstance vistaPeloEvento = sagaInstanceRepository.findById(id).orElseThrow();
+        SagaInstance vistaPeloTimeout = sagaInstanceRepository.findById(id).orElseThrow();
+        SagaStateMachine stateMachine = new SagaStateMachine();
+
+        stateMachine.transicionar(vistaPeloTimeout, SagaEvent.COMPENSAR_RESERVA);
+        sagaInstanceRepository.saveAndFlush(vistaPeloTimeout);
+        stateMachine.transicionar(vistaPeloEvento, SagaEvent.RESERVAR_SALDO);
+
+        assertThatThrownBy(() -> sagaInstanceRepository.saveAndFlush(vistaPeloEvento))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(sagaInstanceRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SagaStatus.COMPENSATING);
     }
 }

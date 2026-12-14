@@ -33,11 +33,10 @@ const HAPPY_STEP_INDEX: Partial<Record<SagaStatus, number>> = {
 };
 
 // Em qual passo a falha aconteceu, para os status em que ela pode ser detectada
-// (ANTIFRAUD_REJECTED sempre falha no passo antifraude; DEBITED com failureReason preenchido
-// significa que o crédito no destino falhou e a compensação está em voo).
+// (ANTIFRAUD_REJECTED sempre falha no passo antifraude). COMPENSATING não diz onde a saga parou:
+// nesse caso vale o passo em que ela estava na última atualização recebida.
 const FAILURE_STEP_INDEX: Partial<Record<SagaStatus, number>> = {
-  ANTIFRAUD_REJECTED: 1,
-  DEBITED: 3
+  ANTIFRAUD_REJECTED: 1
 };
 
 @Component({
@@ -136,9 +135,18 @@ export class TransferStatusComponent implements OnInit, OnDestroy {
   }
 
   private applyUpdate(update: SagaStatusUpdate): void {
+    const previousStatus = this.latest?.status;
     this.latest = update;
+    if (update.status === 'COMPLETED') {
+      // O crédito pode vencer a corrida com a compensação: a transferência aconteceu.
+      this.erroredStep = null;
+      return;
+    }
     if (update.failureReason && this.erroredStep === null) {
-      this.erroredStep = FAILURE_STEP_INDEX[update.status] ?? HAPPY_STEP_INDEX[update.status] ?? 0;
+      this.erroredStep = FAILURE_STEP_INDEX[update.status]
+        ?? HAPPY_STEP_INDEX[update.status]
+        ?? (previousStatus ? HAPPY_STEP_INDEX[previousStatus] : undefined)
+        ?? 0;
     }
   }
 }

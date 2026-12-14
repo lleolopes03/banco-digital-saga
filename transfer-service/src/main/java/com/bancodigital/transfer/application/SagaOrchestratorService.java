@@ -17,6 +17,7 @@ import com.bancodigital.transfer.domain.event.TransferReserved;
 import com.bancodigital.transfer.infrastructure.observability.SagaObservability;
 import com.bancodigital.transfer.infrastructure.persistence.SagaInstanceRepository;
 import com.bancodigital.transfer.infrastructure.websocket.SagaStatusPublisher;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -28,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Conduz a saga: cada método trata um evento recebido, aplica a transição na {@link SagaStateMachine} e publica o
  * próximo comando via {@link SagaOutboxPublisher}. Tudo é assíncrono via Kafka; abrir uma transferência é do
  * {@link TransferInitiationService}.
+ *
+ * Um evento pode chegar depois de a saga já ter seguido outro caminho (o timeout venceu a corrida, ou houve
+ * reentrega). Esses são ignorados. Já um evento adiantado, possível porque os tópicos não têm ordem entre si, falha na
+ * state machine de propósito, para ser reentregue.
  */
 @Service
 public class SagaOrchestratorService {
@@ -58,21 +63,18 @@ public class SagaOrchestratorService {
     @Transactional
     public void processarReservaConfirmada(TransferReserved event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "TransferReserved", SagaStatus.STARTED)) {
+            return;
+        }
         transicionar(saga, SagaEvent.RESERVAR_SALDO, SagaEvent.SOLICITAR_ANTIFRAUDE);
         persistirEPublicarStatus(saga);
     }
 
-    /*
-     * Nada foi reservado, então não há o que compensar: a saga falha já com o motivo real. Ignora o evento se a
-     * saga saiu de STARTED (o timeout já a falhou, ou houve reentrega), para não mandar uma mensagem legítima
-     * à DLQ por transição inválida.
-     */
+    /** Nada foi reservado, então não há o que compensar: a saga falha já com o motivo real. */
     @Transactional
     public void processarReservaFalhou(TransferReservationFailed event) {
         SagaInstance saga = buscarSaga(event.transferId());
-        if (saga.getStatus() != SagaStatus.STARTED) {
-            log.info("TransferReservationFailed ignorado para a saga {}: status atual {} (esperado STARTED)",
-                    saga.getId(), saga.getStatus());
+        if (eventoAtrasado(saga, "TransferReservationFailed", SagaStatus.STARTED)) {
             return;
         }
         saga.registrarMotivoFalha(event.motivo());
@@ -82,6 +84,10 @@ public class SagaOrchestratorService {
     @Transactional
     public void processarAntifraudeAprovada(AntiFraudApproved event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "AntiFraudApproved", SagaStatus.STARTED, SagaStatus.RESERVED,
+                SagaStatus.ANTIFRAUD_PENDING)) {
+            return;
+        }
         transicionar(saga, SagaEvent.APROVAR_ANTIFRAUDE);
         persistirEPublicarStatus(saga);
         outboxPublisher.debitoSolicitado(saga);
@@ -90,14 +96,22 @@ public class SagaOrchestratorService {
     @Transactional
     public void processarDebitoConfirmado(DebitConfirmed event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "DebitConfirmed", SagaStatus.ANTIFRAUD_APPROVED)) {
+            return;
+        }
         transicionar(saga, SagaEvent.DEBITAR);
         persistirEPublicarStatus(saga);
         outboxPublisher.creditoSolicitado(saga);
     }
 
+    /** Vale também durante a compensação: se o destinatário recebeu, o account-service não estorna, e a saga conclui. */
     @Transactional
     public void processarCreditoConfirmado(CreditConfirmed event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "CreditConfirmed", SagaStatus.DEBITED, SagaStatus.COMPENSATING)) {
+            return;
+        }
+        saga.descartarMotivoFalha();
         transicionar(saga, SagaEvent.CREDITAR, SagaEvent.COMPLETAR);
         persistirEPublicarStatus(saga);
         sagaObservability.registrarSagaFinalizada(RESULTADO_SUCESSO);
@@ -111,6 +125,10 @@ public class SagaOrchestratorService {
     @Transactional
     public void processarAntifraudeRejeitada(AntiFraudRejected event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "AntiFraudRejected", SagaStatus.STARTED, SagaStatus.RESERVED,
+                SagaStatus.ANTIFRAUD_PENDING)) {
+            return;
+        }
         transicionar(saga, SagaEvent.REJEITAR_ANTIFRAUDE);
         compensar(saga, event.motivo(), outboxPublisher::liberacaoDeReservaSolicitada);
     }
@@ -122,35 +140,46 @@ public class SagaOrchestratorService {
     @Transactional
     public void processarCreditoFalhou(CreditFailed event) {
         SagaInstance saga = buscarSaga(event.transferId());
+        if (eventoAtrasado(saga, "CreditFailed", SagaStatus.DEBITED)) {
+            return;
+        }
+        transicionar(saga, SagaEvent.COMPENSAR_DEBITO);
         compensar(saga, event.motivo(), outboxPublisher::reversaoDeDebitoSolicitada);
     }
 
     @Transactional
     public void processarReservaLiberada(ReservationReleased event) {
-        falharSaga(buscarSaga(event.transferId()));
+        concluirCompensacao(buscarSaga(event.transferId()), "ReservationReleased");
     }
 
     @Transactional
     public void processarDebitoRevertido(DebitReversed event) {
-        falharSaga(buscarSaga(event.transferId()));
+        concluirCompensacao(buscarSaga(event.transferId()), "DebitReversed");
     }
 
     /*
-     * Chamado pelo SagaTimeoutScheduler para sagas travadas em estado não-terminal. A compensação depende de quanto
-     * a saga avançou e reaproveita os comandos das compensações 1 e 2.
+     * Chamado pelo SagaTimeoutScheduler para sagas travadas em estado não-terminal. A saga passa a COMPENSATING, que
+     * barra os eventos do fluxo normal, e só vira FAILED quando o account-service confirmar. Isso vale também para
+     * STARTED: o pedido de reserva pode estar na fila, e só o account-service consegue impedir que ele prenda o saldo
+     * mais tarde. Sem confirmação, o comando é repetido a cada timeout (o account-service o trata uma vez só).
      */
     @Transactional
     public void processarTimeout(UUID transferId) {
         SagaInstance saga = buscarSaga(transferId);
         switch (saga.getStatus()) {
-            case STARTED -> {
-                // Nada foi reservado: não há o que compensar.
-                saga.registrarMotivoFalha(MOTIVO_TIMEOUT);
-                falharSaga(saga);
+            case STARTED, RESERVED, ANTIFRAUD_PENDING, ANTIFRAUD_APPROVED -> {
+                transicionar(saga, SagaEvent.COMPENSAR_RESERVA);
+                compensar(saga, MOTIVO_TIMEOUT, outboxPublisher::liberacaoDeReservaSolicitada);
             }
-            case RESERVED, ANTIFRAUD_PENDING, ANTIFRAUD_APPROVED ->
-                    compensar(saga, MOTIVO_TIMEOUT, outboxPublisher::liberacaoDeReservaSolicitada);
-            case DEBITED -> compensar(saga, MOTIVO_TIMEOUT, outboxPublisher::reversaoDeDebitoSolicitada);
+            case DEBITED -> {
+                transicionar(saga, SagaEvent.COMPENSAR_DEBITO);
+                compensar(saga, MOTIVO_TIMEOUT, outboxPublisher::reversaoDeDebitoSolicitada);
+            }
+            case ANTIFRAUD_REJECTED -> repetirCompensacao(saga, outboxPublisher::liberacaoDeReservaSolicitada);
+            case COMPENSATING -> repetirCompensacao(saga,
+                    SagaEvent.COMPENSAR_DEBITO.name().equals(saga.getCurrentStep())
+                            ? outboxPublisher::reversaoDeDebitoSolicitada
+                            : outboxPublisher::liberacaoDeReservaSolicitada);
             default -> {
                 // CREDITED é transitório e COMPLETED/FAILED são terminais: nada a compensar.
             }
@@ -160,6 +189,15 @@ public class SagaOrchestratorService {
     private SagaInstance buscarSaga(UUID transferId) {
         return sagaInstanceRepository.findById(transferId)
                 .orElseThrow(() -> new SagaInstanceNotFoundException(transferId));
+    }
+
+    /** Verdadeiro se a saga já passou do ponto em que o evento faria sentido. */
+    private static boolean eventoAtrasado(SagaInstance saga, String evento, SagaStatus... estadosQueAceitam) {
+        if (List.of(estadosQueAceitam).contains(saga.getStatus())) {
+            return false;
+        }
+        log.info("{} ignorado para a saga {}: status atual {}", evento, saga.getId(), saga.getStatus());
+        return true;
     }
 
     private void transicionar(SagaInstance saga, SagaEvent... eventos) {
@@ -172,6 +210,14 @@ public class SagaOrchestratorService {
     private void persistirEPublicarStatus(SagaInstance saga) {
         sagaInstanceRepository.save(saga);
         sagaStatusPublisher.publish(saga);
+    }
+
+    private void concluirCompensacao(SagaInstance saga, String evento) {
+        if (saga.getStatus() == SagaStatus.FAILED || saga.getStatus() == SagaStatus.COMPLETED) {
+            log.info("{} ignorado para a saga {}: já terminou em {}", evento, saga.getId(), saga.getStatus());
+            return;
+        }
+        falharSaga(saga);
     }
 
     /** Termina a saga em FAILED e avisa o usuário (TransferFailed). */
@@ -187,6 +233,14 @@ public class SagaOrchestratorService {
         saga.registrarMotivoFalha(motivo);
         persistirEPublicarStatus(saga);
         sagaObservability.registrarCompensacao(motivo);
+        comandoDeCompensacao.accept(saga);
+    }
+
+    /** Reenvia o comando preservando o motivo original. */
+    private void repetirCompensacao(SagaInstance saga, Consumer<SagaInstance> comandoDeCompensacao) {
+        log.warn("Compensação da saga {} sem confirmação, reenviando o comando", saga.getId());
+        saga.registrarNovaTentativa();
+        sagaInstanceRepository.save(saga);
         comandoDeCompensacao.accept(saga);
     }
 }

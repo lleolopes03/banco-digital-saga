@@ -104,8 +104,8 @@ JWT nenhum ao fazer scrape):
 
 - `saga_transfers_total{status="COMPLETED"|"FAILED"}` — contador, incrementado no
   `SagaOrchestratorService` exatamente nos pontos onde a state machine transiciona pra um estado
-  terminal (`processarCreditoConfirmado`, `processarReservaLiberada`, `processarDebitoRevertido`,
-  e o ramo `STARTED` de `processarTimeout`).
+  terminal (`processarCreditoConfirmado`, `processarReservaFalhou`, `processarReservaLiberada` e
+  `processarDebitoRevertido`).
 - `saga_compensations_total{reason="LIMITE_EXCEDIDO"|"VELOCITY_EXCEDIDA"|"CONTA_BLOQUEADA"|"CONTA_DESTINO_BLOCKED"|"SAGA_TIMEOUT"|...}` —
   contador, incrementado onde a compensação é decidida (`processarAntifraudeRejeitada`,
   `processarCreditoFalhou`, `processarTimeout`).

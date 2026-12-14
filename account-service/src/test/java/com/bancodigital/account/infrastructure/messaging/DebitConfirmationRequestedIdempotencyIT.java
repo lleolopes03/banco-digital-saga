@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bancodigital.account.AbstractIntegrationTest;
 import com.bancodigital.account.domain.Account;
+import com.bancodigital.account.domain.TransferOperation;
 import com.bancodigital.account.infrastructure.persistence.AccountRepository;
+import com.bancodigital.account.infrastructure.persistence.TransactionLogRepository;
+import com.bancodigital.account.infrastructure.persistence.TransferOperationRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -22,11 +25,11 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 
 /*
- * Prova a garantia central da Fatia 10: Kafka é at-least-once, então o mesmo evento pode chegar
- * mais de uma vez (redelivery após rebalance, timeout de commit, etc). Aqui simulamos essa
- * reentrega manualmente — publicando duas vezes, direto no tópico, o mesmo DebitConfirmationRequested
- * (mesmo eventId no header) — e verificamos que o saldo da conta origem só é debitado uma única
- * vez, graças ao IdempotentEventHandler que envolve DebitConfirmationRequestedConsumer.
+ * Kafka é at-least-once, então o mesmo evento pode chegar mais de uma vez (redelivery após rebalance, timeout de
+ * commit, etc). Aqui o mesmo DebitConfirmationRequested (mesmo eventId) é publicado duas vezes, direto no tópico.
+ *
+ * O débito não muda o saldo disponível (ele já saiu na reserva), então o que prova o efeito é a reserva. Ela começa
+ * em 600, o dobro do valor: um segundo débito passaria sem erro e a deixaria em zero.
  */
 class DebitConfirmationRequestedIdempotencyIT extends AbstractIntegrationTest {
 
@@ -34,50 +37,42 @@ class DebitConfirmationRequestedIdempotencyIT extends AbstractIntegrationTest {
     private AccountRepository accountRepository;
 
     @Autowired
+    private TransferOperationRepository transferOperationRepository;
+
+    @Autowired
+    private TransactionLogRepository transactionLogRepository;
+
+    @Autowired
     private KafkaContainer kafkaContainer;
 
     @Test
-    void deveDebitarApenasUmaVezMesmoComEventoReentregueDuasVezes() {
+    void deveDebitarApenasUmaVezMesmoComEventoReentregueDuasVezes() throws InterruptedException {
         Account conta = Account.abrir("Redelivery Teste", "55566677788");
         conta.depositar(new BigDecimal("1000.00"));
-        conta.reservar(new BigDecimal("300.00"));
+        conta.reservar(new BigDecimal("600.00"));
         accountRepository.saveAndFlush(conta);
 
         UUID transferId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        transferOperationRepository.saveAndFlush(TransferOperation.reservada(transferId));
         String payload = "{\"transferId\":\"" + transferId + "\",\"accountOrigemId\":\"" + conta.getId()
                 + "\",\"valor\":300.00,\"timestamp\":\"" + Instant.now() + "\"}";
 
-        publicarDuasVezes(eventId, payload);
+        publicarDuasVezes(UUID.randomUUID(), payload);
 
-        BigDecimal saldoFinal = aguardarSaldo(conta.getId(), new BigDecimal("700.00"));
-
-        // Se tivesse debitado duas vezes o saldo cairia para 400.00 (ou a segunda tentativa
-        // lançaria IllegalStateException por reservedBalance insuficiente) — qualquer um dos
-        // dois seria uma quebra da garantia de idempotência.
-        assertThat(saldoFinal).isEqualByComparingTo("700.00");
-    }
-
-    private BigDecimal aguardarSaldo(UUID accountId, BigDecimal saldoEsperado) {
         Instant prazo = Instant.now().plus(Duration.ofSeconds(20));
-        BigDecimal saldoAtual = null;
-        while (Instant.now().isBefore(prazo)) {
-            saldoAtual = accountRepository.findById(accountId).orElseThrow().getBalance();
-            if (saldoAtual.compareTo(saldoEsperado) == 0) {
-                return saldoAtual;
-            }
-            sleep();
+        while (reserva(conta).compareTo(new BigDecimal("600.00")) == 0 && Instant.now().isBefore(prazo)) {
+            Thread.sleep(300);
         }
-        return saldoAtual;
+        // Dá tempo de a segunda entrega ser consumida, para o teste conseguir flagrar um débito repetido.
+        Thread.sleep(3_000);
+
+        assertThat(reserva(conta)).isEqualByComparingTo("300.00");
+        assertThat(transactionLogRepository.findAll())
+                .filteredOn(lancamento -> transferId.equals(lancamento.getRelatedTransactionId())).hasSize(1);
     }
 
-    private void sleep() {
-        try {
-            Thread.sleep(300);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
+    private BigDecimal reserva(Account conta) {
+        return accountRepository.findById(conta.getId()).orElseThrow().getReservedBalance();
     }
 
     private void publicarDuasVezes(UUID eventId, String payload) {
