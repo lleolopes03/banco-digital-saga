@@ -98,6 +98,11 @@ public class SagaInstance {
         this.updatedAt = Instant.now();
     }
 
+    /** Só a origem e o destino podem acompanhar a transferência. */
+    public boolean envolveConta(UUID accountId) {
+        return accountOrigemId.equals(accountId) || accountDestinoId.equals(accountId);
+    }
+
     public UUID getId() {
         return id;
     }

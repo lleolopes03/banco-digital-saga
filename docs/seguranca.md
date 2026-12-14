@@ -31,17 +31,16 @@ requisição, devolvendo `403` caso contrário:
 |---|---|---|
 | account-service | `GET/POST /api/accounts/{id}...` (balance, deposits, statement, busca por id) | `{id}` da URL |
 | transfer-service | `POST /api/transfers` | `accountOrigemId` do corpo |
+| transfer-service | `GET /api/transfers/{id}` | conta de origem ou de destino da transferência |
 | notification-service | `GET /api/notifications/{accountId}` | `{accountId}` da URL |
 
-`GET /api/transfers/{id}` continua exigindo apenas um JWT válido (não verifica se o chamador é
-dono da conta de origem/destino da saga) — ver "Próximos passos" abaixo.
+O WebSocket aplica a mesma regra do `GET /api/transfers/{id}` a cada assinatura. A `Idempotency-Key` também é por conta
+de origem: duas contas podem usar a mesma chave sem que uma receba a transferência da outra.
 
 ## Próximos passos
 
 - **Refresh token**: o sistema usa só um access token de 15 minutos, sem refresh — o usuário
   precisa logar de novo quando expirar. Ainda não implementado.
-- **Ownership em `GET /api/transfers/{id}`**: hoje qualquer usuário autenticado pode consultar
-  qualquer saga pelo id, sem checar se é a conta de origem/destino.
 - **Signup**: não há endpoint de cadastro de usuário — `User` só é criado diretamente
   no banco (ver testes `*IT`). `POST /api/accounts` exige um JWT válido, mas não precisa ser de um
   usuário já vinculado àquela conta (abrir uma nova conta não tem `{accountId}` para validar

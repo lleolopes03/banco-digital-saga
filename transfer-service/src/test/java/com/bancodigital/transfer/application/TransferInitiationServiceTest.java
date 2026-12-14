@@ -3,6 +3,7 @@ package com.bancodigital.transfer.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class TransferInitiationServiceTest {
@@ -49,8 +52,10 @@ class TransferInitiationServiceTest {
         // padrão, o que reproduz o comportamento de fallback (pular a pré-checagem de saldo) sem
         // precisar simular o circuito aqui — isso é coberto por TransferServiceCircuitBreakerTest.
         initiation = new TransferInitiationService(sagaInstanceRepository, accountServiceClient,
-                new SagaOutboxPublisher(outboxEventRepository, sagaObservability));
+                new SagaOutboxPublisher(outboxEventRepository, sagaObservability),
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
+
     @Test
     void deveIniciarTransferenciaCriandoSagaEPublicandoTransferRequested() {
         UUID accountOrigemId = UUID.randomUUID();
@@ -102,9 +107,10 @@ class TransferInitiationServiceTest {
     void deveRetornarSagaExistenteEmVezDeCriarNovaQuandoIdempotencyKeyJaFoiUsada() {
         SagaInstance sagaExistente = SagaInstance.iniciar(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("300.00"));
-        when(sagaInstanceRepository.findByIdempotencyKey("chave-123")).thenReturn(Optional.of(sagaExistente));
+        when(sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(sagaExistente.getAccountOrigemId(),
+                "chave-123")).thenReturn(Optional.of(sagaExistente));
 
-        UUID transferId = initiation.iniciarTransferencia(UUID.randomUUID(), UUID.randomUUID(),
+        UUID transferId = initiation.iniciarTransferencia(sagaExistente.getAccountOrigemId(), UUID.randomUUID(),
                 new BigDecimal("300.00"), "chave-123");
 
         assertThat(transferId).isEqualTo(sagaExistente.getId());
@@ -114,9 +120,9 @@ class TransferInitiationServiceTest {
 
     @Test
     void deveCriarSagaComIdempotencyKeyQuandoAindaNaoExiste() {
-        when(sagaInstanceRepository.findByIdempotencyKey("chave-nova")).thenReturn(Optional.empty());
-
         UUID accountOrigemId = UUID.randomUUID();
+        when(sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(accountOrigemId, "chave-nova"))
+                .thenReturn(Optional.empty());
         UUID accountDestinoId = UUID.randomUUID();
         UUID transferId = initiation.iniciarTransferencia(accountOrigemId, accountDestinoId,
                 new BigDecimal("300.00"), "chave-nova");

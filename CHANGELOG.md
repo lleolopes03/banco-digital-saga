@@ -21,6 +21,12 @@ Mudanças relevantes do projeto, agrupadas por data (ainda não há versões num
   Transferências e depósitos assim agora recebem `400`.
 - Conta de origem bloqueada ou fechada conseguia transferir; a saga agora falha com `CONTA_ORIGEM_<status>`.
 - WebSocket: um usuário podia assinar `/topic/**` e ver as transferências de todos, ou publicar um status falso.
+- `Idempotency-Key` valia para todos os usuários: quem repetisse a chave de outro recebia a transferência dele, e a
+  própria não era criada. Agora vale por conta de origem.
+- Pedidos simultâneos com a mesma `Idempotency-Key` (ex.: duplo clique) recebiam `500`; agora todos recebem a mesma
+  transferência.
+- `GET /api/transfers/{id}` devolvia qualquer transferência a qualquer usuário autenticado; agora responde `403` a quem
+  não é a conta de origem nem a de destino.
 - `DebitConfirmationRequestedIdempotencyIT` passava sem que nenhum débito acontecesse.
 
 ### Alterado

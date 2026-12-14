@@ -2,6 +2,7 @@ package com.bancodigital.transfer.web.controller;
 
 import com.bancodigital.transfer.application.TransferInitiationService;
 import com.bancodigital.transfer.application.TransferQueryService;
+import com.bancodigital.transfer.domain.SagaInstance;
 import com.bancodigital.transfer.infrastructure.security.AuthenticatedUser;
 import com.bancodigital.transfer.web.dto.CreateTransferRequest;
 import com.bancodigital.transfer.web.dto.ErrorResponse;
@@ -67,7 +68,7 @@ public class TransferController {
     public ResponseEntity<TransferAcceptedResponse> iniciarTransferencia(
             @Valid @RequestBody CreateTransferRequest request,
             @Parameter(description = "Chave de idempotência (opcional): repetir o pedido com a mesma chave devolve a"
-                    + " mesma transferência, sem criar outra.", example = "2f6c1c0a-7b1e-4d0c-9a52-3c5e6f7a8b9c")
+                    + " mesma transferência, sem criar outra. Vale por conta de origem.", example = "2f6c1c0a-7b1e-4d0c-9a52-3c5e6f7a8b9c")
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         if (!principal.accountId().equals(request.accountOrigemId())) {
@@ -82,12 +83,18 @@ public class TransferController {
     @GetMapping("/{id}")
     @Operation(summary = "Consulta uma transferência",
             description = "Devolve o estado atual da saga (STARTED, RESERVED, ANTIFRAUD_PENDING, ..., COMPLETED ou"
-                    + " FAILED) e, se falhou, o motivo.")
+                    + " FAILED) e, se falhou, o motivo. Só as contas de origem e de destino têm acesso.")
     @ApiResponse(responseCode = "200", description = "Estado atual da transferência.")
     @RespostaNaoAutenticado
+    @RespostaAcessoNegado
     @RespostaTransferenciaNaoEncontrada
     public ResponseEntity<TransferResponse> consultarTransferencia(
-            @Parameter(description = "Identificador devolvido ao solicitar a transferência.") @PathVariable UUID id) {
-        return ResponseEntity.ok(TransferResponse.from(transferQueryService.consultarSaga(id)));
+            @Parameter(description = "Identificador devolvido ao solicitar a transferência.") @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        SagaInstance saga = transferQueryService.consultarSaga(id);
+        if (!saga.envolveConta(principal.accountId())) {
+            throw new AccessDeniedException("A transferência " + id + " não pertence ao usuário autenticado.");
+        }
+        return ResponseEntity.ok(TransferResponse.from(saga));
     }
 }
