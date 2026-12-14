@@ -7,22 +7,17 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /*
- * Wrapper reutilizável de idempotência para consumers Kafka: Kafka garante at-least-once, então
- * qualquer consumer pode receber o mesmo evento mais de uma vez (redelivery após rebalance,
- * timeout de commit, etc).
+ * Evita processar duas vezes o mesmo evento Kafka (a entrega é at-least-once). A coleção processed_events é a fonte
+ * de verdade; o Redis (TTL 24h) só evita a ida ao Mongo em repetições, e uma falha dele não impede o processamento.
+ * A chave do Redis inclui o nome do serviço, como nos outros serviços.
  *
- * Redis é a checagem rápida (SETNX com TTL de 24h). MongoDB (processed_events) é a fonte de
- * verdade: se o Redis for limpo/reiniciado, a checagem cai para o Mongo antes de reprocessar —
- * mesma estratégia de duas camadas já usada em account-service/transfer-service/antifraud-service
- * (lá com Postgres na camada durável; aqui com MongoDB, único banco deste serviço).
- *
- * A chave Redis é namespaced por serviço (spring.application.name), não só por eventId — mesma
- * razão já documentada nos outros serviços: nada aqui consome um tópico com fan-out para mais de
- * um consumer group hoje, mas o namespace evita a mesma armadilha se isso mudar no futuro.
+ * Diferente deles, aqui não há transação unindo o efeito e o registro (exigiria um replica set): o registro vem
+ * depois, então um crash entre os dois repete a notificação em vez de perdê-la.
  */
 @Component
 public class IdempotentEventHandler {
@@ -44,26 +39,34 @@ public class IdempotentEventHandler {
 
     public void processarSeNovo(UUID eventId, String eventType, Runnable processamento) {
         String chaveRedis = REDIS_KEY_PREFIX + nomeServico + ":" + eventId;
-        Boolean reservado = redisTemplate.opsForValue().setIfAbsent(chaveRedis, eventType, TTL);
-
-        if (!Boolean.TRUE.equals(reservado)) {
+        if (estaNoCache(chaveRedis)) {
             log.info("Evento duplicado ignorado (Redis): eventId={}, eventType={}", eventId, eventType);
             return;
         }
 
         if (processedEventRepository.existsById(eventId)) {
-            log.info("Evento duplicado ignorado (MongoDB, cache Redis provavelmente foi limpo): eventId={}, eventType={}",
-                    eventId, eventType);
-            return;
-        }
-
-        try {
+            log.info("Evento duplicado ignorado (MongoDB): eventId={}, eventType={}", eventId, eventType);
+        } else {
             processamento.run();
-        } catch (RuntimeException ex) {
-            redisTemplate.delete(chaveRedis);
-            throw ex;
+            processedEventRepository.save(ProcessedEvent.agora(eventId));
         }
+        guardarNoCache(chaveRedis, eventType);
+    }
 
-        processedEventRepository.save(ProcessedEvent.agora(eventId));
+    private boolean estaNoCache(String chave) {
+        try {
+            return Boolean.TRUE.equals(redisTemplate.hasKey(chave));
+        } catch (DataAccessException ex) {
+            log.warn("Redis indisponível na checagem de idempotência, seguindo só com o MongoDB: {}", ex.getMessage());
+            return false;
+        }
+    }
+
+    private void guardarNoCache(String chave, String eventType) {
+        try {
+            redisTemplate.opsForValue().set(chave, eventType, TTL);
+        } catch (DataAccessException ex) {
+            log.warn("Falha ao gravar a chave de idempotência {} no Redis: {}", chave, ex.getMessage());
+        }
     }
 }

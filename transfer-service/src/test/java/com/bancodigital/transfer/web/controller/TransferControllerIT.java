@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 class TransferControllerIT extends AbstractIntegrationTest {
@@ -50,5 +51,19 @@ class TransferControllerIT extends AbstractIntegrationTest {
                 autenticado(request, accountOrigemId), TransferAcceptedResponse.class);
 
         assertThat(primeira.getBody().transferId()).isNotEqualTo(segunda.getBody().transferId());
+    }
+
+    /** Regressão: com 3 casas, o arredondamento do Postgres debitava um valor e creditava outro. */
+    @Test
+    void deveRecusarValorComMaisDeDuasCasasDecimais() {
+        UUID accountOrigemId = UUID.randomUUID();
+        CreateTransferRequest request = new CreateTransferRequest(accountOrigemId, UUID.randomUUID(),
+                new BigDecimal("0.015"));
+
+        ResponseEntity<String> response = restTemplate.postForEntity("/api/transfers",
+                autenticado(request, accountOrigemId), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("valor");
     }
 }

@@ -1,11 +1,15 @@
 package com.bancodigital.transfer.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bancodigital.transfer.domain.InvalidSagaTransitionException;
 import com.bancodigital.transfer.domain.OutboxEvent;
 import com.bancodigital.transfer.domain.SagaEvent;
 import com.bancodigital.transfer.domain.SagaInstance;
@@ -26,6 +30,7 @@ import com.bancodigital.transfer.infrastructure.persistence.SagaInstanceReposito
 import com.bancodigital.transfer.infrastructure.websocket.SagaStatusPublisher;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -181,7 +186,7 @@ class SagaOrchestratorServiceTest {
         orchestrator.processarCreditoFalhou(new CreditFailed(saga.getId(), saga.getAccountDestinoId(),
                 "CONTA_DESTINO_BLOCKED", Instant.now()));
 
-        assertThat(saga.getStatus()).isEqualTo(SagaStatus.DEBITED);
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(saga.getFailureReason()).isEqualTo("CONTA_DESTINO_BLOCKED");
         verify(sagaInstanceRepository).save(saga);
 
@@ -223,19 +228,18 @@ class SagaOrchestratorServiceTest {
         assertThat(outboxCaptor.getValue().getAggregateId()).isEqualTo(saga.getId());
     }
 
+    /** Regressão: falhar direto em STARTED deixava um pedido de reserva atrasado prender o saldo para sempre. */
     @Test
-    void deveFalharDiretamenteSemCompensacaoEPublicarTransferFailedAoProcessarTimeoutEmStarted() {
-        SagaInstance saga = criarSagaNoEstado(SagaStatus.STARTED);
-        when(sagaInstanceRepository.findById(saga.getId())).thenReturn(Optional.of(saga));
+    void deveCancelarNoAccountServiceAntesDeFalharAoProcessarTimeoutEmStarted() {
+        SagaInstance saga = sagaPersistida(SagaStatus.STARTED);
 
         orchestrator.processarTimeout(saga.getId());
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
 
+        orchestrator.processarReservaLiberada(new ReservationReleased(saga.getId(), Instant.now()));
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.FAILED);
         assertThat(saga.getFailureReason()).isEqualTo("SAGA_TIMEOUT");
-
-        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
-        verify(outboxEventRepository).save(outboxCaptor.capture());
-        assertThat(outboxCaptor.getValue().getEventType()).isEqualTo("TransferFailed");
+        assertThat(eventosPublicados()).containsExactly("ReleaseReservedAmount", "TransferFailed");
     }
 
     @Test
@@ -245,7 +249,7 @@ class SagaOrchestratorServiceTest {
 
         orchestrator.processarTimeout(saga.getId());
 
-        assertThat(saga.getStatus()).isEqualTo(SagaStatus.RESERVED);
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(saga.getFailureReason()).isEqualTo("SAGA_TIMEOUT");
 
         ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
@@ -260,7 +264,7 @@ class SagaOrchestratorServiceTest {
 
         orchestrator.processarTimeout(saga.getId());
 
-        assertThat(saga.getStatus()).isEqualTo(SagaStatus.DEBITED);
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(saga.getFailureReason()).isEqualTo("SAGA_TIMEOUT");
 
         ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
@@ -317,5 +321,95 @@ class SagaOrchestratorServiceTest {
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.RESERVED);
         verify(sagaInstanceRepository, never()).save(any());
         verify(outboxEventRepository, never()).save(any());
+    }
+
+    private SagaInstance sagaPersistida(SagaStatus estado) {
+        SagaInstance saga = criarSagaNoEstado(estado);
+        when(sagaInstanceRepository.findById(saga.getId())).thenReturn(Optional.of(saga));
+        return saga;
+    }
+
+    private List<String> eventosPublicados() {
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository, atLeast(0)).save(captor.capture());
+        return captor.getAllValues().stream().map(OutboxEvent::getEventType).toList();
+    }
+
+    /** Depois que a compensação começou, nenhum evento do fluxo normal pode fazer a saga voltar a avançar. */
+    @Test
+    void deveIgnorarEventosDoFluxoNormalDuranteACompensacao() {
+        SagaInstance saga = sagaPersistida(SagaStatus.ANTIFRAUD_APPROVED);
+        orchestrator.processarTimeout(saga.getId());
+
+        orchestrator.processarReservaConfirmada(new TransferReserved(saga.getId(), saga.getAccountOrigemId(),
+                saga.getAccountDestinoId(), saga.getValor(), Instant.now()));
+        orchestrator.processarAntifraudeAprovada(new AntiFraudApproved(saga.getId(), Instant.now()));
+        orchestrator.processarAntifraudeRejeitada(new AntiFraudRejected(saga.getId(), "X", Instant.now()));
+        orchestrator.processarDebitoConfirmado(new DebitConfirmed(saga.getId(), saga.getAccountOrigemId(),
+                saga.getValor(), Instant.now()));
+        orchestrator.processarCreditoFalhou(new CreditFailed(saga.getId(), saga.getAccountDestinoId(), "X",
+                Instant.now()));
+
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
+        assertThat(saga.getFailureReason()).isEqualTo("SAGA_TIMEOUT");
+        assertThat(eventosPublicados()).containsExactly("ReleaseReservedAmount");
+    }
+
+    @Test
+    void deveConcluirASagaQuandoOCreditoVenceuACorridaComACompensacao() {
+        SagaInstance saga = sagaPersistida(SagaStatus.DEBITED);
+        orchestrator.processarTimeout(saga.getId());
+
+        orchestrator.processarCreditoConfirmado(new CreditConfirmed(saga.getId(), saga.getAccountDestinoId(),
+                saga.getValor(), Instant.now()));
+
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPLETED);
+        assertThat(saga.getFailureReason()).isNull();
+        assertThat(eventosPublicados()).containsExactly("ReverseDebitRequested", "TransferCompleted");
+    }
+
+    @Test
+    void deveRepetirOMesmoComandoEnquantoACompensacaoNaoForConfirmada() {
+        SagaInstance saga = sagaPersistida(SagaStatus.DEBITED);
+        orchestrator.processarCreditoFalhou(new CreditFailed(saga.getId(), saga.getAccountDestinoId(),
+                "CONTA_DESTINO_BLOCKED", Instant.now()));
+
+        orchestrator.processarTimeout(saga.getId());
+
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
+        assertThat(saga.getFailureReason()).isEqualTo("CONTA_DESTINO_BLOCKED");
+        assertThat(eventosPublicados()).containsExactly("ReverseDebitRequested", "ReverseDebitRequested");
+        verify(sagaObservability, times(1)).registrarCompensacao(any());
+    }
+
+    /** Regressão: se a liberação se perdesse, a saga ficava em ANTIFRAUD_REJECTED e o saldo preso para sempre. */
+    @Test
+    void deveRepetirALiberacaoDeUmaSagaRejeitadaPeloAntifraude() {
+        SagaInstance saga = sagaPersistida(SagaStatus.ANTIFRAUD_REJECTED);
+
+        orchestrator.processarTimeout(saga.getId());
+
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.ANTIFRAUD_REJECTED);
+        assertThat(eventosPublicados()).containsExactly("ReleaseReservedAmount");
+    }
+
+    @Test
+    void deveIgnorarConfirmacaoDeCompensacaoRepetida() {
+        SagaInstance saga = sagaPersistida(SagaStatus.ANTIFRAUD_REJECTED);
+
+        orchestrator.processarReservaLiberada(new ReservationReleased(saga.getId(), Instant.now()));
+        orchestrator.processarReservaLiberada(new ReservationReleased(saga.getId(), Instant.now()));
+
+        assertThat(eventosPublicados()).containsExactly("TransferFailed");
+    }
+
+    /** Tópicos diferentes não têm ordem entre si: o resultado do antifraude pode chegar antes da reserva. */
+    @Test
+    void deveFalharParaSerReentregueQuandoOAntifraudeChegaAntesDaReserva() {
+        SagaInstance saga = sagaPersistida(SagaStatus.STARTED);
+
+        assertThatThrownBy(() -> orchestrator.processarAntifraudeAprovada(
+                new AntiFraudApproved(saga.getId(), Instant.now())))
+                .isInstanceOf(InvalidSagaTransitionException.class);
     }
 }

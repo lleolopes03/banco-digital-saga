@@ -63,9 +63,12 @@ flowchart LR
   necessário só para isso).
 - **Deploy (Railway)**: só em push na `main`, só depois de tudo acima ter passado. Depende do
   secret `RAILWAY_TOKEN` (Settings → Secrets and variables → Actions no GitHub) — sem ele
-  configurado, o job registra um aviso e sai sem falhar, em vez de quebrar o pipeline.
+  configurado, o job registra um aviso e sai sem falhar, em vez de quebrar o pipeline. O
+  `account-service` sobe primeiro, e o job espera até 15 minutos pelo `SUCCESS` dele; se falhar, nenhum outro
+  serviço é publicado. Configure `/actuator/health` como healthcheck do serviço no Railway: sem isso, `SUCCESS`
+  só indica que o container iniciou.
 - **Sem secrets no repositório**: toda credencial (`JWT_SECRET` de produção, `RAILWAY_TOKEN`,
   etc.) vem de GitHub Secrets. O único valor "sensível" versionado é um segredo JWT de
-  desenvolvimento explicitamente nomeado `...-desenvolvimento-nao-usar-em-producao` como default
-  de fallback local (`${JWT_SECRET:...}`), sobrescrito por variável de ambiente em qualquer
-  ambiente real.
+  desenvolvimento explicitamente nomeado `...-desenvolvimento-nao-usar-em-producao`, que só vale no
+  profile `dev` e nos testes. Em qualquer outro ambiente `JWT_SECRET` é obrigatória: sem ela o serviço não
+  sobe.

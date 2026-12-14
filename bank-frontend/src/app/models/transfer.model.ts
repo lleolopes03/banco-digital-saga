@@ -6,6 +6,7 @@ export type SagaStatus =
   | 'ANTIFRAUD_REJECTED'
   | 'DEBITED'
   | 'CREDITED'
+  | 'COMPENSATING'
   | 'COMPLETED'
   | 'FAILED';
 

@@ -142,4 +142,15 @@ class AccountControllerIT extends AbstractIntegrationTest {
         assertThat(foraDoPeriodo.getBody()).isNotNull();
         assertThat(foraDoPeriodo.getBody().conteudo()).isEmpty();
     }
+
+    @Test
+    void deveRecusarDepositoComMaisDeDuasCasasDecimais() {
+        UUID contaId = criarConta("Deposito Fracionado", "33333333333");
+        String token = criarUsuarioEObterToken(restTemplate, contaId);
+
+        ResponseEntity<String> response = restTemplate.exchange("/api/accounts/" + contaId + "/deposits",
+                HttpMethod.POST, autenticado(new DepositRequest(new BigDecimal("0.005"), null), token), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }

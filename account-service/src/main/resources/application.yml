@@ -5,6 +5,11 @@ spring:
     hikari:
       # mais de uma thread de consumer por listener + requisições HTTP disputam conexões
       maximum-pool-size: ${DB_POOL_SIZE:20}
+  data:
+    redis:
+      # o padrao (60s) seguraria cada evento e requisicao por minutos com o Redis fora do ar
+      timeout: 2s
+      connect-timeout: 2s
   jpa:
     open-in-view: false
   flyway:
@@ -29,7 +34,9 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
 jwt:
-  secret: ${JWT_SECRET:banco-digital-saga-jwt-secret-desenvolvimento-nao-usar-em-producao}
+  # sem padrao de proposito: com um segredo publico, qualquer um forjaria tokens. O do profile dev esta em
+  # application-dev.yml; fora dele, sem JWT_SECRET o servico nao sobe.
+  secret: ${JWT_SECRET}
   expiration-minutes: ${JWT_EXPIRATION_MINUTES:15}
 
 management:

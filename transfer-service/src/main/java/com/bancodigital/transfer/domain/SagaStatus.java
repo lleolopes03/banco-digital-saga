@@ -8,6 +8,7 @@ public enum SagaStatus {
     ANTIFRAUD_REJECTED,
     DEBITED,
     CREDITED,
+    COMPENSATING,
     COMPLETED,
     FAILED
 }

@@ -6,6 +6,7 @@ import { AuthService } from '../../services/auth.service';
 import { TransferService } from '../../services/transfer.service';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TWO_DECIMALS_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 function differentFromOwnAccountValidator(getOwnAccountId: () => string | null): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
@@ -39,7 +40,7 @@ export class TransferenciaComponent {
       Validators.pattern(UUID_PATTERN),
       differentFromOwnAccountValidator(() => this.authService.getAccountId())
     ]],
-    valor: [null as number | null, [Validators.required, Validators.min(0.01)]],
+    valor: [null as number | null, [Validators.required, Validators.min(0.01), Validators.pattern(TWO_DECIMALS_PATTERN)]],
     descricao: ['']
   });
 

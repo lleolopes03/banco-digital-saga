@@ -3,6 +3,35 @@
 Mudanças relevantes do projeto, agrupadas por data (ainda não há versões numeradas). Formato inspirado em
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## 2026-12-14
+
+### Corrigido
+- **Dinheiro criado ou preso quando o `account-service` ficava fora por mais de 2 minutos.** A saga em timeout continuava
+  no mesmo status, então o estorno e o crédito podiam acontecer os dois, o estorno era repetido a cada timeout, e uma
+  reserva feita depois do timeout nunca era liberada. Agora a saga passa por `COMPENSATING`, e o `account-service` guarda
+  a situação de cada transferência (`transfer_operations`) na mesma transação do saldo: crédito e cancelamento são
+  excludentes e cada passo tem efeito uma única vez.
+- Saga em `ANTIFRAUD_REJECTED` com a liberação perdida ficava travada para sempre; o timeout agora repete o comando.
+- Crédito em dobro quando o Redis falhava ao invalidar o cache de saldo depois do commit.
+- Evento perdido quando o serviço caía no meio do processamento: `processed_events` é gravado na transação do efeito, e a
+  chave do Redis só depois do commit. O Redis fora do ar não manda mais eventos para a DLQ.
+- `SagaInstance` sem lock otimista: um evento e o timeout podiam sobrescrever um ao outro.
+- CI: `mvnw ... | tee` sem `pipefail` deixava o job verde com testes falhando.
+- Valores com mais de 2 casas decimais eram aceitos, e o arredondamento do banco debitava um valor e creditava outro.
+  Transferências e depósitos assim agora recebem `400`.
+- Conta de origem bloqueada ou fechada conseguia transferir; a saga agora falha com `CONTA_ORIGEM_<status>`.
+- WebSocket: um usuário podia assinar `/topic/**` e ver as transferências de todos, ou publicar um status falso.
+- `DebitConfirmationRequestedIdempotencyIT` passava sem que nenhum débito acontecesse.
+
+### Alterado
+- **Comportamento da API:** `GET /api/transfers/{id}` e o WebSocket podem devolver o status `COMPENSATING`. Um timeout em
+  `STARTED` só vira `FAILED` depois que o `account-service` confirma o cancelamento.
+- **Configuração:** `JWT_SECRET` é obrigatória fora do profile `dev`; antes valia um segredo público do repositório.
+- O status da saga é enviado pelo WebSocket depois do commit.
+- Timeout de 2 s nas conexões com o Redis (o padrão era 60 s).
+
+**Ordem de deploy:** `account-service` antes do `transfer-service`.
+
 ## 2026-10-21
 
 ### Adicionado

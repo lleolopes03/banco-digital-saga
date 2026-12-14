@@ -2,6 +2,10 @@ spring:
   application:
     name: notification-service
   data:
+    redis:
+      # o padrao (60s) seguraria cada evento e requisicao por minutos com o Redis fora do ar
+      timeout: 2s
+      connect-timeout: 2s
     mongodb:
       # Desde o Spring Data MongoDB 3.0 a criacao automatica de indices vem DESLIGADA: sem isto o
       # @CompoundIndex de Notification (accountId + createdAt, usado pelo GET /api/notifications)
@@ -49,4 +53,6 @@ management:
         enabled: true
 
 jwt:
-  secret: ${JWT_SECRET:banco-digital-saga-jwt-secret-desenvolvimento-nao-usar-em-producao}
+  # sem padrao de proposito: com um segredo publico, qualquer um forjaria tokens. O do profile dev esta em
+  # application-dev.yml; fora dele, sem JWT_SECRET o servico nao sobe.
+  secret: ${JWT_SECRET}
