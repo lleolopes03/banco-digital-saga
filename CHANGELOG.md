@@ -42,6 +42,8 @@ antiga, de saga que terminou por timeout antes da correção abaixo, prenderia s
   ([detalhes](docs/seguranca.md)).
 - O limite de transferências era contado pela conta informada no corpo, então qualquer usuário esgotava o de outra conta.
   Agora conta pela conta do token.
+- O Redis fora do ar derrubava toda a API autenticada. Agora ela continua respondendo, sem a checagem de logout e sem os
+  limites de login e de transferências ([detalhes](docs/resiliencia.md#redis-fora-do-ar)).
 - `DebitConfirmationRequestedIdempotencyIT` passava sem que nenhum débito acontecesse.
 
 ### Alterado
