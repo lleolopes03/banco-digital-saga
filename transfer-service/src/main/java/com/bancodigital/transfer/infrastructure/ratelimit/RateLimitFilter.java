@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -64,11 +65,21 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser usuario
-                && excedeuLimite(usuario.accountId(), response)) {
+                && excedeuLimiteSeRedisDisponivel(usuario.accountId(), response)) {
             return;
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** O limite é uma proteção extra: com o Redis fora do ar, a transferência segue sem ele. */
+    private boolean excedeuLimiteSeRedisDisponivel(UUID accountId, HttpServletResponse response) throws IOException {
+        try {
+            return excedeuLimite(accountId, response);
+        } catch (DataAccessException ex) {
+            log.warn("Redis indisponível, transferência aceita sem rate limit: {}", ex.getMessage());
+            return false;
+        }
     }
 
     private boolean excedeuLimite(UUID accountId, HttpServletResponse response) throws IOException {

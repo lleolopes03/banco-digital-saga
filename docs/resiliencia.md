@@ -161,3 +161,20 @@ processados depois, e tópicos diferentes não têm ordem entre si. Por isso a d
    a cada timeout, o que é seguro porque ele só tem efeito uma vez.
 
 `TransferOperationIT` põe crédito e estorno para disputar a mesma transferência contra um Postgres real.
+
+## Redis fora do ar
+
+| O que usa o Redis | Sem ele |
+|---|---|
+| Checagem de logout (JWT) | O token é aceito sem a checagem |
+| Limites de login e de transferências | Não são aplicados |
+| Cache de saldo | O saldo vem do PostgreSQL |
+| Idempotência dos consumers | Só o banco confere, com a mesma garantia |
+| Logout | Responde erro |
+| Regra de velocidade do antifraude | **A análise falha, e nenhuma transferência é concluída** (abaixo) |
+
+A `VelocityCheckRule` falha de propósito: aprovar sem ela deixaria passar fraude. As transferências são aceitas, mas a saga
+para na análise e, depois de 2 minutos, é cancelada por timeout, com o valor devolvido à origem.
+
+Sem conexão, os comandos são recusados na hora (`RedisConfig`). Se o Redis estiver conectado mas travado, cada comando
+ainda espera o timeout de 2 s. `/actuator/health` responde `DOWN` durante a queda.

@@ -26,6 +26,9 @@ frontend, só participa da saga via Kafka.
   o `jti` está na blacklist do Redis. Os três serviços apontam para a mesma instância Redis
   (`docker-compose.yml`) e compartilham o segredo de assinatura via `JWT_SECRET`, então um logout
   feito no `account-service` também invalida o token nos outros dois imediatamente.
+- **Com o Redis fora do ar** a API continua respondendo, com menos proteção: um token que já fez logout volta a ser aceito
+  até expirar ou o Redis voltar, e os limites de login e de transferências deixam de valer. O logout responde erro,
+  porque não há como revogar o token. Cada caso gera um aviso no log. Ver [Resiliência](resiliencia.md#redis-fora-do-ar).
 
 ## Autorização por conta
 
