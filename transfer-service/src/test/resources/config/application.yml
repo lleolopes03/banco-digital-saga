@@ -1,0 +1,3 @@
+# Lido alem do application.yml principal (um application.yml na raiz o substituiria).
+jwt:
+  secret: banco-digital-saga-jwt-secret-desenvolvimento-nao-usar-em-producao

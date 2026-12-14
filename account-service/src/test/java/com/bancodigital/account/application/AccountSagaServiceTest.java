@@ -120,7 +120,6 @@ class AccountSagaServiceTest {
     void deveRejeitarReservaEPublicarTransferReservationFailedQuandoSaldoInsuficiente() {
         Account account = Account.abrir("Ana Lima", "11122233344");
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-        when(accountRepository.saveAndFlush(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         UUID transferId = UUID.randomUUID();
         TransferRequested event = new TransferRequested(transferId, account.getId(), UUID.randomUUID(),
@@ -437,5 +436,33 @@ class AccountSagaServiceTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    void deveRecusarReservaDeContaBloqueadaSemMexerNoSaldo() {
+        Account origem = contaPersistida("100.00");
+        origem.bloquear();
+
+        reservar(UUID.randomUUID(), origem);
+
+        assertThat(origem.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(origem.getReservedBalance()).isEqualByComparingTo("0.00");
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo("TransferReservationFailed");
+        assertThat(captor.getValue().getPayload()).contains("CONTA_ORIGEM_BLOCKED");
+    }
+
+    /** Bloquear a conta impede transferências novas, mas não pode prender o dinheiro de uma que já estava em voo. */
+    @Test
+    void deveDevolverAReservaMesmoSeAContaFoiBloqueadaDepois() {
+        Account origem = contaPersistida("100.00");
+        UUID transferId = UUID.randomUUID();
+        reservar(transferId, origem);
+        origem.bloquear();
+
+        liberar(transferId, origem);
+
+        assertThat(origem.getBalance()).isEqualByComparingTo("100.00");
     }
 }

@@ -53,4 +53,6 @@ management:
         enabled: true
 
 jwt:
-  secret: ${JWT_SECRET:banco-digital-saga-jwt-secret-desenvolvimento-nao-usar-em-producao}
+  # sem padrao de proposito: com um segredo publico, qualquer um forjaria tokens. O do profile dev esta em
+  # application-dev.yml; fora dele, sem JWT_SECRET o servico nao sobe.
+  secret: ${JWT_SECRET}

@@ -20,7 +20,8 @@ header `Authorization` no handshake HTTP inicial — por isso `/ws/**` é libera
 `SecurityConfig`, e a autenticação de verdade acontece no frame STOMP `CONNECT`
 (`StompAuthChannelInterceptor`), lendo o JWT de um header STOMP nativo (não HTTP). O mesmo
 interceptor autoriza cada `SUBSCRIBE`: só quem é dono da conta de origem ou destino daquela
-transferência pode assinar seu tópico.
+transferência pode assinar seu tópico. Qualquer outro destino (inclusive curingas, como `/topic/**`) é
+recusado, e clientes não podem publicar: o canal é somente leitura.
 
 ## Frontend
 

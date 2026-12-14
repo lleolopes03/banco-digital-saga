@@ -36,7 +36,9 @@ spring:
 # Mesmo segredo do account-service (compartilhado via env var JWT_SECRET): quem gera o token é o
 # account-service (POST /api/auth/login), transfer-service só valida a assinatura.
 jwt:
-  secret: ${JWT_SECRET:banco-digital-saga-jwt-secret-desenvolvimento-nao-usar-em-producao}
+  # sem padrao de proposito: com um segredo publico, qualquer um forjaria tokens. O do profile dev esta em
+  # application-dev.yml; fora dele, sem JWT_SECRET o servico nao sobe.
+  secret: ${JWT_SECRET}
 
 management:
   endpoints:

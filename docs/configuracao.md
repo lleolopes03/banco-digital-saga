@@ -16,7 +16,7 @@ conexão.
 | `ANTIFRAUD_DB_*` | `localhost` / `5434` / `antifraud_db` / `antifraud` / `antifraud` | antifraud | PostgreSQL do `antifraud-service`. |
 | `MONGO_NOTIFICATION_HOST` / `_PORT` / `_DB` | `localhost` / `27018` / `notification_db` | notification | MongoDB do `notification-service`. |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | todos | Cache, idempotência, rate limit e blacklist do JWT. |
-| `JWT_SECRET` | segredo de desenvolvimento | account, transfer, notification | Chave HS256 do JWT. **Troque em qualquer ambiente real.** O padrão existe só para o desenvolvimento local. |
+| `JWT_SECRET` | só no profile `dev` | account, transfer, notification | Chave HS256 do JWT (mínimo de 32 bytes), a mesma nos três serviços. **Obrigatória fora do profile `dev`:** sem ela o serviço não sobe. |
 | `JWT_EXPIRATION_MINUTES` | `15` | account | Validade do token emitido no login. |
 | `ACCOUNT_SERVICE_BASE_URL` | `http://localhost:8081` | transfer | Endereço do `account-service` para a pré-checagem síncrona de saldo. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318/v1/traces` | todos | Destino dos traces (otel-collector). |

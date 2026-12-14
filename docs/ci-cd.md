@@ -66,6 +66,6 @@ flowchart LR
   configurado, o job registra um aviso e sai sem falhar, em vez de quebrar o pipeline.
 - **Sem secrets no repositório**: toda credencial (`JWT_SECRET` de produção, `RAILWAY_TOKEN`,
   etc.) vem de GitHub Secrets. O único valor "sensível" versionado é um segredo JWT de
-  desenvolvimento explicitamente nomeado `...-desenvolvimento-nao-usar-em-producao` como default
-  de fallback local (`${JWT_SECRET:...}`), sobrescrito por variável de ambiente em qualquer
-  ambiente real.
+  desenvolvimento explicitamente nomeado `...-desenvolvimento-nao-usar-em-producao`, que só vale no
+  profile `dev` e nos testes. Em qualquer outro ambiente `JWT_SECRET` é obrigatória: sem ela o serviço não
+  sobe.

@@ -64,7 +64,10 @@ public class AccountSagaService {
         this.balanceCache = balanceCache;
     }
 
-    /** Primeiro passo da saga. Saldo insuficiente é uma recusa de negócio (TransferReservationFailed), não uma exceção. */
+    /**
+     * Primeiro passo da saga. Conta bloqueada/fechada e saldo insuficiente são recusas de negócio
+     * (TransferReservationFailed), não exceções.
+     */
     public void reservarSaldo(TransferRequested event) {
         UUID transferId = event.transferId();
         if (transferOperationRepository.existsById(transferId)) {
@@ -74,13 +77,24 @@ public class AccountSagaService {
         }
 
         Account account = buscarConta(event.accountOrigemId());
-        boolean reservado = account.reservar(event.valor());
-        salvarConta(account);
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            recusarReserva(transferId, "CONTA_ORIGEM_" + account.getStatus());
+            return;
+        }
+        if (!account.reservar(event.valor())) {
+            recusarReserva(transferId, SALDO_INSUFICIENTE);
+            return;
+        }
 
-        transferOperationRepository.save(reservado
-                ? TransferOperation.reservada(transferId) : TransferOperation.cancelada(transferId));
+        salvarConta(account);
+        transferOperationRepository.save(TransferOperation.reservada(transferId));
+        outboxEventWriter.gravarParaTransferencia(transferId, reservaConfirmada(event));
+    }
+
+    private void recusarReserva(UUID transferId, String motivo) {
+        transferOperationRepository.save(TransferOperation.cancelada(transferId));
         outboxEventWriter.gravarParaTransferencia(transferId,
-                reservado ? reservaConfirmada(event) : reservaRejeitada(event));
+                new TransferReservationFailed(transferId, motivo, Instant.now()));
     }
 
     public void confirmarDebito(DebitConfirmationRequested event) {
@@ -218,10 +232,6 @@ public class AccountSagaService {
     private static TransferReserved reservaConfirmada(TransferRequested event) {
         return new TransferReserved(event.transferId(), event.accountOrigemId(), event.accountDestinoId(),
                 event.valor(), Instant.now());
-    }
-
-    private static TransferReservationFailed reservaRejeitada(TransferRequested event) {
-        return new TransferReservationFailed(event.transferId(), SALDO_INSUFICIENTE, Instant.now());
     }
 
     private static CreditFailed creditoRecusado(CreditRequested event, Account contaDestino) {

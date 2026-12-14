@@ -48,6 +48,13 @@ describe('TransferenciaComponent', () => {
     expect(component.valor.valid).toBeFalse();
   });
 
+  it('rejects a value with more than two decimal places', () => {
+    component.form.setValue({ accountDestinoId: OTHER_ACCOUNT_ID, valor: 0.015, descricao: '' });
+    expect(component.valor.errors?.['pattern']).toBeTruthy();
+    component.form.setValue({ accountDestinoId: OTHER_ACCOUNT_ID, valor: 0.01, descricao: '' });
+    expect(component.valor.valid).toBeTrue();
+  });
+
   it('rejects a destination account equal to the origin account', () => {
     component.form.setValue({ accountDestinoId: OWN_ACCOUNT_ID, valor: 100, descricao: '' });
     expect(component.accountDestinoId.errors?.['sameAccount']).toBeTrue();

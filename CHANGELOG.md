@@ -17,11 +17,16 @@ Mudanças relevantes do projeto, agrupadas por data (ainda não há versões num
   chave do Redis só depois do commit. O Redis fora do ar não manda mais eventos para a DLQ.
 - `SagaInstance` sem lock otimista: um evento e o timeout podiam sobrescrever um ao outro.
 - CI: `mvnw ... | tee` sem `pipefail` deixava o job verde com testes falhando.
+- Valores com mais de 2 casas decimais eram aceitos, e o arredondamento do banco debitava um valor e creditava outro.
+  Transferências e depósitos assim agora recebem `400`.
+- Conta de origem bloqueada ou fechada conseguia transferir; a saga agora falha com `CONTA_ORIGEM_<status>`.
+- WebSocket: um usuário podia assinar `/topic/**` e ver as transferências de todos, ou publicar um status falso.
 - `DebitConfirmationRequestedIdempotencyIT` passava sem que nenhum débito acontecesse.
 
 ### Alterado
 - **Comportamento da API:** `GET /api/transfers/{id}` e o WebSocket podem devolver o status `COMPENSATING`. Um timeout em
   `STARTED` só vira `FAILED` depois que o `account-service` confirma o cancelamento.
+- **Configuração:** `JWT_SECRET` é obrigatória fora do profile `dev`; antes valia um segredo público do repositório.
 - O status da saga é enviado pelo WebSocket depois do commit.
 - Timeout de 2 s nas conexões com o Redis (o padrão era 60 s).
 
