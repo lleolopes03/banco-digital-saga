@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
-@ApiResponses(@ApiResponse(responseCode = "403", description = "A conta de origem não pertence ao usuário autenticado.",
+@ApiResponses(@ApiResponse(responseCode = "403", description = "A conta ou a transferência não pertence ao usuário autenticado.",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class))))
 public @interface RespostaAcessoNegado {
 }

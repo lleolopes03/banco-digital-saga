@@ -11,5 +11,5 @@ public interface SagaInstanceRepository extends JpaRepository<SagaInstance, UUID
 
     List<SagaInstance> findByStatusIn(List<SagaStatus> statuses);
 
-    Optional<SagaInstance> findByIdempotencyKey(String idempotencyKey);
+    Optional<SagaInstance> findByAccountOrigemIdAndIdempotencyKey(UUID accountOrigemId, String idempotencyKey);
 }

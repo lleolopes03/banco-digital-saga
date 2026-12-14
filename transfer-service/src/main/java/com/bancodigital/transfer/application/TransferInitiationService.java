@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Porta de entrada de uma transferência: aplica a idempotência (Idempotency-Key), faz a pré-checagem
@@ -23,46 +23,49 @@ public class TransferInitiationService {
     private final SagaInstanceRepository sagaInstanceRepository;
     private final AccountServiceClient accountServiceClient;
     private final SagaOutboxPublisher outboxPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     public TransferInitiationService(SagaInstanceRepository sagaInstanceRepository,
                                       AccountServiceClient accountServiceClient,
-                                      SagaOutboxPublisher outboxPublisher) {
+                                      SagaOutboxPublisher outboxPublisher,
+                                      TransactionTemplate transactionTemplate) {
         this.sagaInstanceRepository = sagaInstanceRepository;
         this.accountServiceClient = accountServiceClient;
         this.outboxPublisher = outboxPublisher;
+        this.transactionTemplate = transactionTemplate;
     }
 
-    @Transactional
     public UUID iniciarTransferencia(UUID accountOrigemId, UUID accountDestinoId, BigDecimal valor,
                                       String idempotencyKey) {
-        boolean temIdempotencyKey = idempotencyKey != null && !idempotencyKey.isBlank();
-        if (temIdempotencyKey) {
-            Optional<SagaInstance> existente = sagaInstanceRepository.findByIdempotencyKey(idempotencyKey);
-            if (existente.isPresent()) {
-                return existente.get().getId();
-            }
+        String chave = idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey;
+        Optional<UUID> existente = buscarPorChave(accountOrigemId, chave);
+        if (existente.isPresent()) {
+            return existente.get();
         }
 
         validarSaldoPrevio(accountOrigemId, valor);
 
-        SagaInstance saga = SagaInstance.iniciar(UUID.randomUUID(), accountOrigemId, accountDestinoId, valor,
-                temIdempotencyKey ? idempotencyKey : null);
-
+        SagaInstance saga = SagaInstance.iniciar(UUID.randomUUID(), accountOrigemId, accountDestinoId, valor, chave);
         try {
-            // saveAndFlush: a violação do índice único de idempotency_key precisa estourar aqui, não no commit.
-            sagaInstanceRepository.saveAndFlush(saga);
+            transactionTemplate.executeWithoutResult(status -> {
+                sagaInstanceRepository.saveAndFlush(saga);
+                outboxPublisher.transferenciaSolicitada(saga);
+            });
+            return saga.getId();
         } catch (DataIntegrityViolationException ex) {
-            if (!temIdempotencyKey) {
-                throw ex;
-            }
-            // Corrida entre duas requisições com a mesma Idempotency-Key: devolve a saga que venceu.
-            return sagaInstanceRepository.findByIdempotencyKey(idempotencyKey)
-                    .map(SagaInstance::getId)
-                    .orElseThrow(() -> ex);
+            // Corrida entre dois pedidos com a mesma chave: devolve a saga que venceu. A busca precisa ficar fora da
+            // transação acima, que o Postgres aborta na violação do índice único.
+            return buscarPorChave(accountOrigemId, chave).orElseThrow(() -> ex);
         }
+    }
 
-        outboxPublisher.transferenciaSolicitada(saga);
-        return saga.getId();
+    /** A chave vale por conta de origem: cada cliente escolhe as suas, e elas podem coincidir. */
+    private Optional<UUID> buscarPorChave(UUID accountOrigemId, String chave) {
+        if (chave == null) {
+            return Optional.empty();
+        }
+        return sagaInstanceRepository.findByAccountOrigemIdAndIdempotencyKey(accountOrigemId, chave)
+                .map(SagaInstance::getId);
     }
 
     /*

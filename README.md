@@ -200,11 +200,11 @@ O `antifraud-service` não tem API HTTP (participa da saga só por Kafka).
 | `POST /api/accounts/{id}/deposits` | 200 | JWT, dono da conta | Deposita |
 | `GET /api/accounts/{id}/statement` | 200 | JWT, dono da conta | Extrato paginado, com filtro por período |
 | `POST /api/transfers` | 202 | JWT, dono da conta de origem | Solicita uma transferência (assíncrona) |
-| `GET /api/transfers/{id}` | 200 | JWT | Estado da transferência |
+| `GET /api/transfers/{id}` | 200 | JWT, conta de origem ou de destino | Estado da transferência |
 | `GET /api/notifications/{accountId}` | 200 | JWT, dono da conta | Notificações da conta |
 
 `POST /api/transfers` aceita o header opcional `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma
-transferência. Há também o WebSocket STOMP `/ws` para acompanhar a saga em tempo real.
+transferência. A chave vale por conta de origem. Há também o WebSocket STOMP `/ws` para acompanhar a saga em tempo real.
 
 ### Formato de erro
 
@@ -273,7 +273,6 @@ Railway. Um teste quebrado bloqueia o deploy. Detalhes em [CI/CD](docs/ci-cd.md)
 ## Limitações conhecidas
 
 - **Sem cadastro de usuário:** o usuário é criado direto no banco, e não há refresh token.
-- **`GET /api/transfers/{id}` não confere o dono:** qualquer usuário autenticado consulta qualquer transferência pelo id.
 - **Notificações sem envio real:** o serviço registra a notificação, mas não envia e-mail, SMS nem push.
 - **Cauda de latência:** a ~3% das sagas esperam acima de 800 ms no primeiro salto sob carga; a causa não foi
   identificada (descartados GC, checkpoint do Postgres, rebalance e falha de consumer).

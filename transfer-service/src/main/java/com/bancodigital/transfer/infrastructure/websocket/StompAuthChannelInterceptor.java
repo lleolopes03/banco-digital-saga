@@ -101,8 +101,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         SagaInstance saga = sagaInstanceRepository.findById(transferId)
                 .orElseThrow(() -> new MessagingException("Transferência não encontrada: " + transferId));
 
-        UUID accountId = principal.accountId();
-        if (!accountId.equals(saga.getAccountOrigemId()) && !accountId.equals(saga.getAccountDestinoId())) {
+        if (!saga.envolveConta(principal.accountId())) {
             throw new MessagingException("Assinatura recusada: transferência não pertence ao usuário autenticado.");
         }
     }
