@@ -5,9 +5,11 @@ import com.bancodigital.account.domain.ConcurrentDepositConflictException;
 import com.bancodigital.account.domain.DuplicateOwnerDocumentException;
 import com.bancodigital.account.domain.InvalidCredentialsException;
 import com.bancodigital.account.domain.InvalidDepositAmountException;
+import com.bancodigital.account.domain.TooManyLoginAttemptsException;
 import com.bancodigital.account.web.dto.ErrorResponse;
 import io.jsonwebtoken.JwtException;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -41,6 +43,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
         return resposta(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyLoginAttempts(TooManyLoginAttemptsException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getTentarNovamenteEm().toSeconds()))
+                .body(ErrorResponse.of(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage()));
     }
 
     @ExceptionHandler(JwtException.class)

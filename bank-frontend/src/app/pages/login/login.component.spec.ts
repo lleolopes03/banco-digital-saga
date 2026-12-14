@@ -69,4 +69,15 @@ describe('LoginComponent', () => {
     expect(component.errorMessage).toBe('E-mail ou senha inválidos.');
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  it('tells the user to wait when there are too many attempts', () => {
+    component.form.setValue({ email: 'user@example.com', senha: 'senha-errada' });
+
+    component.onSubmit();
+
+    httpMock.expectOne('/api/auth/login')
+      .flush({ message: 'Muitas tentativas' }, { status: 429, statusText: 'Too Many Requests' });
+
+    expect(component.errorMessage).toContain('Muitas tentativas de login');
+  });
 });

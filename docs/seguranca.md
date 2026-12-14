@@ -12,6 +12,11 @@ frontend, só participa da saga via Kafka.
 - **`POST /api/auth/login`** (só existe no `account-service`, dono da tabela `users`): recebe
   `email`/`senha`, valida a senha com BCrypt e devolve um JWT HS256 de **15 minutos** com claims
   `sub` (userId), `accountId` e `jti` (id único do token).
+- **Limite de tentativas**: depois de 5 senhas erradas para o mesmo e-mail e IP em 15 minutos, o login responde `429` com
+  `Retry-After`, mesmo com a senha certa. Um login certo zera a contagem. O IP entra na conta para que ninguém consiga
+  bloquear o login de outra pessoa. **Atrás de um proxy** (Railway, nginx), configure
+  `SERVER_FORWARD_HEADERS_STRATEGY=native` no `account-service`: sem isso todos aparecem com o IP do proxy, e errar a
+  senha de alguém bloqueia também o dono. O limite não detém um ataque distribuído por muitos IPs.
 - **`POST /api/auth/logout`**: extrai o `jti` e a expiração do token recebido e grava
   `jwt:blacklist:<jti>` no Redis com TTL igual ao tempo de validade **restante** do token — a
   entrada some sozinha do Redis exatamente quando o token expiraria de qualquer forma.
