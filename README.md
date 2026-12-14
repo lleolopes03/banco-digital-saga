@@ -56,7 +56,7 @@ compensação da saga (estorno) refletida ao vivo no frontend:
 |---|---|
 | [Configuração](docs/configuracao.md) | Variáveis de ambiente, propriedades, padrões e portas |
 | [Segurança](docs/seguranca.md) | Login, JWT, logout, blacklist e autorização por conta |
-| [Resiliência](docs/resiliencia.md) | Circuit breaker e dead-letter queue |
+| [Resiliência](docs/resiliencia.md) | Circuit breaker, dead-letter queue com reprocessamento e timeout da saga |
 | [Outbox, partições e retenção](docs/outbox-e-escala.md) | Poller, escala horizontal e limpeza de dados |
 | [Observabilidade](docs/observabilidade.md) | Tracing, métricas e dashboard |
 | [Tempo real](docs/tempo-real.md) | WebSocket/STOMP e o frontend da saga |
