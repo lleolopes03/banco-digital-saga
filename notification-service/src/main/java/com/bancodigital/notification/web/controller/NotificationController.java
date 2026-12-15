@@ -29,6 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
         + " guardado em MongoDB.")
 public class NotificationController {
 
+    /** Sem teto, um usuário autenticado pediria todo o histórico de uma vez e carregaria tudo na memória. */
+    private static final int TAMANHO_MAXIMO_DA_PAGINA = 100;
+
     private final NotificationRepository notificationRepository;
 
     public NotificationController(NotificationRepository notificationRepository) {
@@ -38,7 +41,7 @@ public class NotificationController {
     @GetMapping("/{accountId}")
     @Operation(summary = "Lista as notificações de uma conta",
             description = "Devolve as notificações da conta, da mais recente para a mais antiga, com paginação. O usuário"
-                    + " só acessa as notificações da própria conta.")
+                    + " só acessa as notificações da própria conta. O tamanho da página fica entre 1 e 100.")
     @ApiResponse(responseCode = "200", description = "Página de notificações.")
     @RespostaNaoAutenticado
     @RespostaAcessoNegado
@@ -51,7 +54,7 @@ public class NotificationController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         validarAcessoConta(accountId, principal);
         Page<Notification> resultado = notificationRepository
-                .findByAccountIdOrderByCreatedAtDesc(accountId, PageRequest.of(pagina, tamanhoPagina));
+                .findByAccountIdOrderByCreatedAtDesc(accountId, PageRequest.of(Math.max(pagina, 0), Math.clamp(tamanhoPagina, 1, TAMANHO_MAXIMO_DA_PAGINA)));
         return ResponseEntity.ok(PageResponse.from(resultado, NotificationResponse::from));
     }
 

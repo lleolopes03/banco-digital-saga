@@ -94,3 +94,9 @@ reservadas para um envio real de notificações (e-mail/WhatsApp) que ainda não
 
 As portas dos bancos fogem do padrão (5432, 5433, 27017) para não colidir com instalações nativas na máquina de
 desenvolvimento. Ajuste em `docker-compose.yml`, `.env.example` e nos `application-dev.yml` se preferir.
+
+As portas da infraestrutura (Kafka, bancos, Redis, Jaeger, Prometheus, Grafana) ficam presas a `127.0.0.1` no
+`docker-compose.yml`: o Redis não tem senha e os bancos usam as senhas padrão, então sem isso qualquer máquina da mesma
+rede os alcançaria. Os serviços rodam no próprio host e continuam acessando por `localhost`. Para expor a infraestrutura
+a outra máquina, troque o prefixo conscientemente e defina senhas próprias. A senha do admin do Grafana vem de
+`GRAFANA_ADMIN_PASSWORD` (padrão `admin`).

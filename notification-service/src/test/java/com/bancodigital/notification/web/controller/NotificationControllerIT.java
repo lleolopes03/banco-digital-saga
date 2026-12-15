@@ -45,6 +45,26 @@ class NotificationControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void deveLimitarOTamanhoDaPaginaDasNotificacoes() {
+        UUID accountId = UUID.randomUUID();
+
+        ResponseEntity<PageResponse<NotificationResponse>> enorme = restTemplate.exchange(
+                "/api/notifications/" + accountId + "?tamanhoPagina=1000000", HttpMethod.GET,
+                autenticado(null, accountId), new ParameterizedTypeReference<PageResponse<NotificationResponse>>() {
+                });
+        ResponseEntity<PageResponse<NotificationResponse>> invalida = restTemplate.exchange(
+                "/api/notifications/" + accountId + "?tamanhoPagina=0&pagina=-1", HttpMethod.GET,
+                autenticado(null, accountId), new ParameterizedTypeReference<PageResponse<NotificationResponse>>() {
+                });
+
+        assertThat(enorme.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(enorme.getBody().tamanhoPagina()).isEqualTo(100);
+        assertThat(invalida.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(invalida.getBody().tamanhoPagina()).isEqualTo(1);
+        assertThat(invalida.getBody().paginaAtual()).isZero();
+    }
+
+    @Test
     void deveRetornar403QuandoAccountIdDaUrlDivergeDoAccountIdDoToken() {
         UUID accountIdDaUrl = UUID.randomUUID();
         UUID accountIdDoToken = UUID.randomUUID();

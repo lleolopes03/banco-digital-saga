@@ -15,6 +15,11 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration/account
+  task:
+    scheduling:
+      pool:
+        # o padrao e 1 thread: um publicador do Outbox preso no Kafka pararia tambem os demais @Scheduled (ex.: timeout das sagas)
+        size: 4
   kafka:
     listener:
       # threads por @KafkaListener; só ajuda se o tópico tiver partições suficientes (ver KafkaTopicsConfig)
@@ -32,6 +37,12 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # Com o Kafka fora do ar os padroes (60s por send, 120s para confirmar) seguram a transacao do Outbox, as linhas
+        # travadas e uma conexao do banco por minutos. Falhar rapido deixa o evento PENDING para a proxima rodada.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 
 jwt:
   # sem padrao de proposito: com um segredo publico, qualquer um forjaria tokens. O do profile dev esta em

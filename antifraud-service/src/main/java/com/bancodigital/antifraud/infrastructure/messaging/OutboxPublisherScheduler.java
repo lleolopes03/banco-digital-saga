@@ -2,9 +2,11 @@ package com.bancodigital.antifraud.infrastructure.messaging;
 
 import com.bancodigital.antifraud.domain.OutboxEvent;
 import com.bancodigital.antifraud.infrastructure.persistence.OutboxEventRepository;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +24,8 @@ public class OutboxPublisherScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxPublisherScheduler.class);
     private static final int MAX_LOTES_POR_EXECUCAO = 20;
+    // Folga sobre o delivery.timeout.ms do producer: o limite real é dele, este só impede uma espera sem fim.
+    private static final Duration TEMPO_MAXIMO_DA_CONFIRMACAO = Duration.ofSeconds(15);
 
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -83,7 +87,7 @@ public class OutboxPublisherScheduler {
         int publicados = 0;
         for (Envio envio : envios) {
             try {
-                envio.confirmacao().get();
+                envio.confirmacao().get(TEMPO_MAXIMO_DA_CONFIRMACAO.toSeconds(), TimeUnit.SECONDS);
                 envio.evento().markPublished();
                 publicados++;
             } catch (InterruptedException ex) {

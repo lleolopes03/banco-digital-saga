@@ -90,8 +90,8 @@ class TransferSagaCompensationIT {
         accountDb = new PostgreSQLContainer(DockerImageName.parse("postgres:16"));
         transferDb = new PostgreSQLContainer(DockerImageName.parse("postgres:16"));
         antifraudDb = new PostgreSQLContainer(DockerImageName.parse("postgres:16"));
-        kafka = new KafkaContainer(DockerImageName.parse("apache/kafka-native:latest"));
-        redis = new GenericContainer<>(DockerImageName.parse("redis:latest")).withExposedPorts(6379);
+        kafka = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.1"));
+        redis = new GenericContainer<>(DockerImageName.parse("redis:7")).withExposedPorts(6379);
 
         accountDb.start();
         transferDb.start();
