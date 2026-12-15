@@ -1,6 +1,6 @@
 services:
   kafka:
-    image: apache/kafka:latest
+    image: apache/kafka:4.3.1
     container_name: bank-kafka
     restart: unless-stopped
     ports:
@@ -123,7 +123,7 @@ services:
       - bank-network
 
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
     container_name: bank-jaeger
     restart: unless-stopped
     environment:
@@ -152,7 +152,7 @@ services:
       - bank-network
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.156.0
     container_name: bank-otel-collector
     restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
@@ -167,7 +167,7 @@ services:
       - bank-network
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.5.0
     container_name: bank-prometheus
     restart: unless-stopped
     volumes:
@@ -185,7 +185,7 @@ services:
       - bank-network
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:12.1.0
     container_name: bank-grafana
     restart: unless-stopped
     environment:

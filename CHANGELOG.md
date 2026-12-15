@@ -3,6 +3,23 @@
 Mudanças relevantes do projeto, agrupadas por data (ainda não há versões numeradas). Formato inspirado em
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## 2026-12-15
+
+### Corrigido
+- Com o Kafka fora do ar, o publicador do Outbox segurava a transação, as linhas travadas e uma conexão do banco por
+  minutos, e a única thread de `@Scheduled` parava junto com o timeout das sagas. O producer agora falha em até 10 s, a
+  espera pela confirmação tem limite, e o pool de agendamento tem 4 threads. O evento continua `PENDING` e é tentado na
+  rodada seguinte.
+- `tamanhoPagina` do extrato e das notificações não tinha limite: um usuário autenticado pedia o histórico inteiro de
+  uma vez. **Comportamento da API:** o tamanho vai de 1 a 100 e a página mínima é 0 (valores fora disso são ajustados,
+  não recusados).
+- As portas do `docker-compose.yml` (Redis sem senha, bancos com senha padrão, Kafka, Grafana) estavam abertas para a
+  rede inteira. Agora ficam presas a `127.0.0.1`.
+
+### Alterado
+- Imagens dos testes e do compose fixadas (Kafka 4.3.1, Redis 7, PostgreSQL 16, Jaeger 1.76.0, OpenTelemetry Collector
+  0.156.0, Prometheus 3.5.0, Grafana 12.1.0). Com `:latest`, uma imagem nova podia quebrar o CI sem mudança no código.
+
 ## 2026-12-14
 
 ### Adicionado
