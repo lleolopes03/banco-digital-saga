@@ -41,6 +41,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Contas", description = "Abertura de conta, saldo, depósitos e extrato. Cada usuário só acessa a própria conta.")
 public class AccountController {
 
+    /** Sem teto, um usuário autenticado pediria o extrato inteiro de uma vez e carregaria tudo na memória. */
+    private static final int TAMANHO_MAXIMO_DA_PAGINA = 100;
+
     private final AccountService accountService;
 
     public AccountController(AccountService accountService) {
@@ -111,7 +114,7 @@ public class AccountController {
     @GetMapping("/{id}/statement")
     @Operation(summary = "Consulta o extrato",
             description = "Lista os lançamentos da conta, do mais recente para o mais antigo, com paginação e filtro"
-                    + " opcional por período (datas inclusivas, em UTC).")
+                    + " opcional por período (datas inclusivas, em UTC). O tamanho da página fica entre 1 e 100.")
     @ApiResponse(responseCode = "200", description = "Página do extrato.")
     @RespostaNaoAutenticado
     @RespostaAcessoNegado
@@ -128,7 +131,8 @@ public class AccountController {
             @RequestParam(name = "tamanhoPagina", defaultValue = "20") int tamanhoPagina,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         validarAcessoConta(id, principal);
-        Pageable pageable = PageRequest.of(pagina, tamanhoPagina);
+        Pageable pageable = PageRequest.of(Math.max(pagina, 0),
+                Math.clamp(tamanhoPagina, 1, TAMANHO_MAXIMO_DA_PAGINA));
         return ResponseEntity.ok(accountService.consultarExtrato(id, de, ate, pageable));
     }
 

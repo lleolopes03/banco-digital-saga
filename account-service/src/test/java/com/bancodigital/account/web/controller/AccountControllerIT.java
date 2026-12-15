@@ -117,6 +117,27 @@ class AccountControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void deveLimitarOTamanhoDaPaginaDoExtrato() {
+        UUID contaId = criarConta("Extrato Limite", "55555555555");
+        String token = criarUsuarioEObterToken(restTemplate, contaId);
+
+        ResponseEntity<PageResponse<TransactionResponse>> enorme = restTemplate.exchange(
+                "/api/accounts/" + contaId + "/statement?tamanhoPagina=1000000", HttpMethod.GET,
+                autenticado(null, token), new ParameterizedTypeReference<PageResponse<TransactionResponse>>() {
+                });
+        ResponseEntity<PageResponse<TransactionResponse>> invalida = restTemplate.exchange(
+                "/api/accounts/" + contaId + "/statement?tamanhoPagina=0&pagina=-1", HttpMethod.GET,
+                autenticado(null, token), new ParameterizedTypeReference<PageResponse<TransactionResponse>>() {
+                });
+
+        assertThat(enorme.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(enorme.getBody().tamanhoPagina()).isEqualTo(100);
+        assertThat(invalida.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(invalida.getBody().tamanhoPagina()).isEqualTo(1);
+        assertThat(invalida.getBody().paginaAtual()).isZero();
+    }
+
+    @Test
     void deveFiltrarExtratoPorPeriodoInformado() {
         UUID contaId = criarConta("Extrato Periodo", "22222222222");
         String token = criarUsuarioEObterToken(restTemplate, contaId);
